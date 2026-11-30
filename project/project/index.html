@@ -1,0 +1,50 @@
+
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <title>Charging the Mound</title>
+
+    <!-- Stylesheets -->
+    <link rel="stylesheet" href="./src/styles/base.css">
+
+    <!-- D3.js -->
+    <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+</head>
+
+<body>
+
+    <header id="app-header">
+        <h1>Charging the Mound</h1>
+        <p>Exploring Baseball Confrontations Through Time and Networks</p>
+    </header>
+
+    <main id="dashboard">
+
+        <section id="network-view" class="view">
+            <h2>Network View</h2>
+            <div id="network-container"></div>
+        </section>
+
+        <section id="timeline-view" class="view">
+            <h2>Timeline</h2>
+            <div id="timeline-container"></div>
+        </section>
+
+        <section id="details-view" class="view">
+            <h2>Details Panel</h2>
+            <div id="details-container"></div>
+        </section>
+
+    </main>
+
+    <!-- Application entry point -->
+    <script type="module" src="./src/main.js"></script>
+
+</body>
+
+</html>
