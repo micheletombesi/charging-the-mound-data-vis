@@ -27,14 +27,11 @@ export function buildIndexes(dataset) {
     const maxYear = events[events.length - 1].year;
     const Y = maxYear - minYear + 1;
     const yearIndex = Array.from({ length: Y }, () => []);
-    const globalDistribution = Array(Y).fill(0);
     const teamIndex = new Map([...teamRegistry.keys()].map(id => [id, []]));
     const pairIndex = new Map();
 
     for (const event of events) {
-        const i = event.year - minYear;
-        yearIndex[i].push(event);
-        globalDistribution[i]++;
+        yearIndex[event.year - minYear].push(event);
 
         const teams = new Set([event.chargerTeamId, event.pitcherTeamId]);
         teams.delete(null);
@@ -46,6 +43,7 @@ export function buildIndexes(dataset) {
         }
     }
 
+    const globalDistribution = yearIndex.map(group => group.length);
     return { events, teamRegistry, minYear, maxYear, Y,
         yearIndex, teamIndex, pairIndex, globalDistribution };
 }
