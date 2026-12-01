@@ -2,6 +2,7 @@ import { createAnalysis, updateAnalysis } from "./analysis/analysisModel.js";
 import { loadDataset } from "./data/loader.js";
 import { validateDataset } from "./data/validation.js";
 import { buildIndexes, canonicalPair } from "./data/indexes.js";
+import { createDetailsView } from "./views/details.js";
 
 async function initializeApp() {
     try {
@@ -54,10 +55,10 @@ async function initializeApp() {
         console.table(overview.teamRanking.compact);
         console.table(example.roleDistribution);
         console.log("Analysis Layer initialized successfully.");
-        // Temporary diagnostics until the actual views are implemented.
+        // Temporary summaries until the other views are integrated.
         d3.select("#network-container").text(`${overview.graph.nodes.length} teams · ${overview.graph.edges.length} documented pairs`);
         d3.select("#timeline-container").text(`${data.minYear}–${data.maxYear} · ${data.Y} annual groups`);
-        d3.select("#details-container").text(`${overview.summary.total} documented episodes · ${overview.summary.interTeam} inter-team`);
+        createDetailsView(document.querySelector("#details-container"), { data, domains }).render(overview);
     } catch (error) {
         console.error("Initialization failed:", error);
         document.querySelector("#network-container").textContent = `Initialization failed: ${error.message}`;
