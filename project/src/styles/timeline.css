@@ -1,0 +1,109 @@
+.timeline-root {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+}
+
+.timeline-toolbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    font-size: 13px;
+}
+
+.timeline-toolbar button {
+    padding: 5px 9px;
+    border: 1px solid #c7d4de;
+    border-radius: 5px;
+    color: #193247;
+    background: white;
+    cursor: pointer;
+}
+
+.timeline-toolbar button:disabled {
+    color: #657887;
+    cursor: default;
+}
+
+.timeline-svg {
+    flex: 1;
+    width: 100%;
+    min-height: 0;
+}
+
+.timeline-legend {
+    display: flex;
+    align-items: center;
+    gap: 0 12px;
+    font-size: 12px;
+}
+
+.timeline-legend span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.timeline-key-context {
+    flex-shrink: 2;
+}
+
+.timeline-legend span::before {
+    display: inline-block;
+    width: 0.75em;
+    height: 0.75em;
+    margin-right: 0.4em;
+    content: "";
+}
+
+.timeline-key-context::before {
+    background: #2563a6;
+}
+
+.timeline-key-other::before {
+    background: #829caf;
+}
+
+.timeline-key-period::before {
+    border: 1px solid #b48743;
+    background: rgb(180 135 67 / 18%);
+}
+
+.timeline-year-highlight {
+    fill: #829caf;
+    fill-opacity: 0.22;
+}
+
+.timeline-context {
+    fill: #2563a6;
+}
+
+.timeline-other {
+    fill: #829caf;
+}
+
+.timeline-brush .selection {
+    fill: #b48743;
+    fill-opacity: 0.18;
+    stroke: #b48743;
+}
+
+.timeline-brush .handle {
+    fill: #b48743;
+    fill-opacity: 0.45;
+}
+
+.timeline-tooltip {
+    position: absolute;
+    z-index: 1;
+    max-width: 100%;
+    padding: 6px 9px;
+    border-radius: 5px;
+    color: white;
+    background: #193247;
+    font-size: 12px;
+    pointer-events: none;
+}
