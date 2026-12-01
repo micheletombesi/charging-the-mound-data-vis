@@ -1,3 +1,7 @@
+import { createVisualScales } from "./config/visualization.js";
+import { computeReferenceLayout } from "./layout/forceLayout.js";
+import { createPositions } from "./layout/positions.js";
+import { createNetworkView } from "./views/network.js";
 import { createAnalysis, updateAnalysis } from "./analysis/analysisModel.js";
 import { loadDataset } from "./data/loader.js";
 import { validateDataset } from "./data/validation.js";
@@ -55,7 +59,22 @@ async function initializeApp() {
         console.table(example.roleDistribution);
         console.log("Analysis Layer initialized successfully.");
         // Temporary diagnostics until the actual views are implemented.
-        d3.select("#network-container").text(`${overview.graph.nodes.length} teams · ${overview.graph.edges.length} documented pairs`);
+        const scales = createVisualScales(domains);
+        const layout = computeReferenceLayout(overview.graph, scales);
+        const positions = createPositions(layout.positions);
+        console.table({layoutTicks: layout.ticks, layoutMs: layout.elapsedMs, positions: layout.positions.size});
+        let current = overview;
+        const select = relational => {
+            current = updateAnalysis(data, {...current.state, relational}, current);
+            network.render(current);
+            console.log("Local network focus:", current.state.relational);
+        };
+        const network = createNetworkView(document.querySelector("#network-container"), {
+            positions, scales, teamRegistry: data.teamRegistry,
+            onSelect: select, onClear: () => select({type:"all"})
+        });
+        network.render(current);
+        console.log("Network View initialized successfully.");
         d3.select("#timeline-container").text(`${data.minYear}–${data.maxYear} · ${data.Y} annual groups`);
         d3.select("#details-container").text(`${overview.summary.total} documented episodes · ${overview.summary.interTeam} inter-team`);
     } catch (error) {
