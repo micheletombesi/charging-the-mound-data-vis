@@ -1,0 +1,9 @@
+.network-root { position:relative; display:flex; flex-direction:column; min-height:0; }
+.network-toolbar { display:flex; align-items:center; flex-wrap:wrap; gap:8px; font-size:13px; }
+.network-toolbar span { margin-right:auto; }
+.network-toolbar button { padding:5px 9px; border:1px solid #c7d4de; border-radius:5px; background:white; color:#193247; cursor:pointer; }
+.network-svg { width:100%; flex:1; min-height:0; height:100%; touch-action:none; }
+.network-svg .team,.network-svg .edge { cursor:pointer; }
+.network-svg .team:focus-visible .node-visible,.network-svg .edge:focus-visible .edge-visible { stroke:#193247; stroke-dasharray:3 2; }
+.team-label { font:11px Arial,sans-serif; fill:#193247; paint-order:stroke; stroke:white; stroke-width:2px; stroke-linejoin:round; }
+.network-tooltip { position:absolute; z-index:5; pointer-events:none; padding:7px 10px; background:#193247; color:white; font-size:12px; border-radius:5px; max-width:95%; }
