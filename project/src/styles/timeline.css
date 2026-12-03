@@ -13,12 +13,29 @@
     font-size: 13px;
 }
 
-.timeline-toolbar button {
+.timeline-period-form,
+.timeline-period-form label {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.timeline-toolbar button,
+.timeline-period-form input {
     padding: 5px 9px;
     border: 1px solid #c7d4de;
     border-radius: 5px;
     color: #193247;
     background: white;
+}
+
+.timeline-period-form input {
+    width: 5.25rem;
+    font: inherit;
+}
+
+.timeline-toolbar button {
     cursor: pointer;
 }
 

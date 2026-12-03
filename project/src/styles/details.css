@@ -82,8 +82,13 @@
     grid-column: 4;
 }
 
+.details-ranking-title h4 {
+    margin-bottom: 2px;
+}
+
 .details-ranking-note {
-    margin: 4px 0 6px;
+    margin: 0 0 4px;
+    font-size: 0.75rem;
 }
 
 .details-bar-rank {

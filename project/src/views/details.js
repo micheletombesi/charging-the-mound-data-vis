@@ -31,19 +31,18 @@ function barRows(parent, entries, maximum, ranked = false) {
 
 function ranking(parent, title, { ranked, compact }, maximum, { entity, count, emptyMessage }) {
     const section = element(parent, "section");
-    element(section, "h4", title);
+    const header = element(section, "header", undefined, "details-ranking-title");
+    element(header, "h4", title);
     if (ranked.length === 0) {
         element(section, "p", emptyMessage, "details-muted");
         return;
     }
+    element(header, "p", "Tied entries share a rank. Rank is one plus the number of entries with a higher count.", "details-muted details-ranking-note");
     const headings = element(section, "div", undefined, "details-ranking-headings");
     element(headings, "span", "Rank");
     element(headings, "span", entity);
     element(headings, "span", count, "details-bar-value");
     barRows(section, compact, maximum, true);
-    if (ranked.some((entry, index) => entry.rank === ranked[index - 1]?.rank)) {
-        element(section, "p", "Tied entries share a rank. Rank is one plus the number of entries with a higher count.", "details-muted details-ranking-note");
-    }
     if (compact.length < ranked.length) {
         const expansion = element(section, "details", undefined, "details-ranking-more");
         element(expansion, "summary", `More results (${ranked.length - compact.length})`);

@@ -25,8 +25,31 @@ export function createTimelineView(container, { data, domains, onPeriodChange },
     const root = d3.select(container).classed("timeline-root", true);
     const toolbar = root.append("div").attr("class", "timeline-toolbar");
     const status = toolbar.append("span").attr("role", "status");
-    const clear = toolbar.append("button").attr("type", "button").text("Clear period")
-        .on("click", () => onPeriodChange(fullPeriod));
+    const form = toolbar.append("form").attr("class", "timeline-period-form");
+    const startInput = addYearInput("Start year");
+    const endInput = addYearInput("End year");
+    form.append("button").attr("type", "submit").text("Apply");
+    const clear = form.append("button").attr("type", "button").text("Clear period")
+        .on("click", () => {
+            syncPeriodControls(fullPeriod);
+            onPeriodChange(fullPeriod);
+        });
+    form.on("input", () => {
+        endInput.setCustomValidity("");
+        const { startYear, endYear } = model.state.temporal;
+        const edited = startInput.valueAsNumber !== startYear || endInput.valueAsNumber !== endYear;
+        clear.property("disabled", isFullPeriod(model.state.temporal) && !edited);
+    }).on("submit", event => {
+        event.preventDefault();
+        const startYear = startInput.valueAsNumber;
+        const endYear = endInput.valueAsNumber;
+        if (startYear > endYear) {
+            endInput.setCustomValidity("End year must be on or after start year.");
+            endInput.reportValidity();
+            return;
+        }
+        onPeriodChange({ startYear, endYear });
+    });
     const legend = root.append("div").attr("class", "timeline-legend");
     const focusLabel = legend.append("span").attr("class", "timeline-key-context").property("hidden", true);
     const otherLabel = legend.append("span").attr("class", "timeline-key-other");
@@ -54,10 +77,30 @@ export function createTimelineView(container, { data, domains, onPeriodChange },
         yearHighlight.attr("display", "none");
     }
     const isFullPeriod = ({ startYear, endYear }) => startYear === minYear && endYear === maxYear;
+    const formatPeriod = ({ startYear, endYear }) =>
+        startYear === endYear ? String(startYear) : `${startYear}–${endYear}`;
     const yearAt = position => {
         const year = x.invert(position);
         return getBrushedPeriod(year, year, minYear, maxYear).startYear;
     };
+
+    function addYearInput(label) {
+        return form.append("label").text(label).append("input")
+            .attr("type", "number").attr("min", minYear).attr("max", maxYear)
+            .attr("step", 1).property("required", true).node();
+    }
+
+    function syncPeriodControls(period) {
+        startInput.value = String(period.startYear);
+        endInput.value = String(period.endYear);
+        endInput.setCustomValidity("");
+        status.text(isFullPeriod(period) ? `Full archive · ${formatPeriod(period)}` : formatPeriod(period));
+        clear.property("disabled", isFullPeriod(period));
+    }
+
+    function periodFromSelection([left, right]) {
+        return getBrushedPeriod(x.invert(left), x.invert(right), minYear, maxYear);
+    }
 
     const brush = d3.brushX().handleSize(8)
         .on("start", event => {
@@ -66,14 +109,18 @@ export function createTimelineView(container, { data, domains, onPeriodChange },
             brushing = true;
             clearHover();
         })
+        .on("brush", event => {
+            if (!event.sourceEvent || !event.selection) return;
+            const preview = `Selecting · ${formatPeriod(periodFromSelection(event.selection))}`;
+            if (status.text() !== preview) status.text(preview);
+        })
         .on("end", event => {
             if (!event.sourceEvent || !model) return;
             const previous = model.state.temporal;
             let period = previous;
             const cancelled = event.sourceEvent.type.endsWith("cancel");
             if (!cancelled && event.selection) {
-                const [left, right] = event.selection;
-                period = getBrushedPeriod(x.invert(left), x.invert(right), minYear, maxYear);
+                period = periodFromSelection(event.selection);
             } else if (!cancelled) {
                 // D3 drops a zero-width brush. A click on the overlay still selects a year.
                 const clickedOverlay = gestureEvent?.target.classList?.contains("overlay");
@@ -87,6 +134,8 @@ export function createTimelineView(container, { data, domains, onPeriodChange },
 
             if (period.startYear !== previous.startYear || period.endYear !== previous.endYear) {
                 onPeriodChange(period);
+            } else {
+                syncPeriodControls(previous);
             }
             brushing = false;
             resize();
@@ -174,10 +223,7 @@ export function createTimelineView(container, { data, domains, onPeriodChange },
             label = `${teamRegistry.get(relational.teamA).label} – ${teamRegistry.get(relational.teamB).label}`;
         }
         focusLabel.text(label).attr("title", label || null);
-        const { startYear, endYear } = period;
-        status.text(isFullPeriod(period) ? `Full archive · ${minYear}–${maxYear}`
-            : startYear === endYear ? String(startYear) : `${startYear}–${endYear}`);
-        clear.property("disabled", isFullPeriod(period));
+        syncPeriodControls(period);
         clearHover();
         if (width && height) {
             if (distributionChanged) drawBars();
