@@ -1,10 +1,13 @@
 import { canonicalPair } from "../data/indexes.js";
 import { refineNetworkLayout } from "../layout/refineNetworkLayout.js";
 
+const FLANNERY_RADIUS_EXPONENT = 0.5716;
+const MAX_LAYOUT_DISPLACEMENT = 144;
+
 // Fixed scales: the same degree or weight always has the same visual size.
 export function networkScales(domains) {
     return {
-        radius: degree => 23 * Math.sqrt(degree / Math.max(1, domains.maxDegree)),
+        radius: degree => 23 * (degree / Math.max(1, domains.maxDegree)) ** FLANNERY_RADIUS_EXPONENT,
         thickness: weight => 6 * weight / Math.max(1, domains.maxEdgeWeight)
     };
 }
@@ -70,7 +73,7 @@ export function createNetworkView(container, { data, domains, overview, store },
     const teams = data.teamRegistry;
     const { radius, thickness } = networkScales(domains);
     const initial = referenceLayout(overview.graph, teams, radius, d3);
-    const original = refineNetworkLayout(overview.graph, initial, { radius, thickness });
+    const original = refineNetworkLayout(overview.graph, initial, { radius, thickness }, MAX_LAYOUT_DISPLACEMENT);
     // Replace whole coordinate objects on drag: a shallow Map copy is enough.
     let positions = new Map(original);
     let firstRender = true;
@@ -79,23 +82,62 @@ export function createNetworkView(container, { data, domains, overview, store },
     const toolbar = root.append("div").attr("class", "network-toolbar");
     const status = toolbar.append("span").attr("role", "status");
     const button = (label, action) => toolbar.append("button").attr("type", "button").text(label).on("click", action);
-    const clear = button("Clear focus", store.clearFocus);
-    button("Reset all", store.reset);
+    const clear = button("Clear focus", store.clearFocus)
+        .attr("title", "Clear the team or pair selection and keep the selected period");
+    const reset = button("Reset all", store.reset)
+        .attr("title", "Restore the full archive and clear the team or pair selection");
     button("Reset layout", () => { positions = new Map(original); updateGeometry(); });
     button("Fit view", fitView);
+
+    let activeGraph = overview.graph;
+    let focusedTeamId = "";
+    const roster = [...teams.values()].sort((a, b) => a.label.localeCompare(b.label, "en"));
+    function teamSelect(parent, label, placeholder = false) {
+        const select = parent.append("label").text(label).append("select");
+        if (placeholder) select.append("option").attr("value", "").text("Choose a team");
+        select.selectAll("option.team-option").data(roster, t => t.teamId)
+            .join("option").attr("class", "team-option").attr("value", t => t.teamId).text(t => t.label);
+        return select;
+    }
+
+    const teamDialog = root.append("dialog").attr("class", "network-dialog").attr("aria-label", "Find team");
+    button("Find team", () => {
+        teamInput.property("value", focusedTeamId);
+        updateTeamSearch();
+        teamDialog.node().showModal();
+    }).attr("aria-haspopup", "dialog");
+    teamDialog.append("h3").text("Find team");
+    const teamForm = teamDialog.append("form");
+    const teamInput = teamSelect(teamForm, "Team", true)
+        .property("required", true).attr("autofocus", "").on("change", updateTeamSearch);
+    const teamConfirm = teamForm.append("button").attr("type", "submit").text("Find");
+    teamForm.append("button").attr("type", "button").text("Cancel").on("click", () => teamDialog.node().close());
+    const teamNotice = teamDialog.append("p").attr("class", "network-team-notice").attr("role", "status");
+    teamForm.on("submit", event => {
+        event.preventDefault();
+        const teamId = teamInput.property("value");
+        if (!teams.has(teamId)) return;
+        teamDialog.node().close();
+        store.setRelation({ type: "team", teamId });
+    });
+
+    function teamAbsenceMessage(teamId) {
+        return teams.has(teamId) && !activeGraph.nodeMap.has(teamId)
+            ? `${teams.get(teamId).label} is not present in the network for this period.` : "";
+    }
+
+    function updateTeamSearch() {
+        const teamId = teamInput.property("value");
+        teamConfirm.property("disabled", !teams.has(teamId));
+        teamNotice.text(teamAbsenceMessage(teamId));
+    }
 
     // Find relation works even for absent edges or inactive teams (M4).
     const dialog = root.append("dialog").attr("class", "network-dialog");
     button("Find relation", () => dialog.node().showModal());
     dialog.append("h3").text("Find relation");
     const form = dialog.append("form");
-    function teamSelect(label) {
-        const select = form.append("label").text(label).append("select");
-        select.selectAll("option").data([...teams.values()].sort((a, b) => a.label.localeCompare(b.label)))
-            .join("option").attr("value", t => t.teamId).text(t => t.label);
-        return select;
-    }
-    const first = teamSelect("First team"), second = teamSelect("Second team");
+    const first = teamSelect(form, "First team"), second = teamSelect(form, "Second team");
     second.property("selectedIndex", 1);
     const confirm = form.append("button").attr("type", "submit").text("Find");
     form.append("button").attr("type", "button").text("Cancel").on("click", () => dialog.node().close());
@@ -123,10 +165,13 @@ export function createNetworkView(container, { data, domains, overview, store },
     const edges = scene.append("g"), nodes = scene.append("g");
     const labels = scene.append("g").attr("pointer-events", "none");
     const zoom = d3.zoom().scaleExtent([0.3, 8]).on("zoom", e => scene.attr("transform", e.transform));
-    svg.call(zoom).on("dblclick.zoom", null);
+    svg.call(zoom).on("dblclick.zoom", null)
+        .on("click.clear-focus", event => {
+            if (!event.defaultPrevented && event.target === svg.node()) store.clearFocus();
+        });
     const message = root.append("div").attr("class", "network-message").attr("role", "status");
     root.append("div").attr("class", "network-legend")
-        .text("Node area: inter-team involvement · Edge width: pair episodes · Dashed node: inactive selection");
+        .text("Node size: inter-team involvement (Flannery-scaled) · Edge width: pair episodes · Dashed node: inactive selection");
 
     function fitView() {
         const b = scene.node().getBBox();
@@ -163,6 +208,9 @@ export function createNetworkView(container, { data, domains, overview, store },
 
     function render(model) {
         const { graph, state: { temporal: T, relational: R } } = model;
+        activeGraph = graph;
+        focusedTeamId = R.type === "team" ? R.teamId : "";
+        if (teamDialog.property("open")) updateTeamSearch();
         const marks = networkMarks(model, teams);
         const focused = R.type !== "all";
         const focus = R.type === "team" ? teams.get(R.teamId).label
@@ -170,8 +218,10 @@ export function createNetworkView(container, { data, domains, overview, store },
         const description = `${T.startYear}–${T.endYear} · ${focus} · ${graph.nodes.length} teams · ${graph.edges.length} pairs`;
         status.text(description).attr("title", description);
         clear.property("disabled", !focused);
-        message.text(graph.edges.length === 0 ? "No inter-team episodes in this period." : "")
-            .property("hidden", graph.edges.length !== 0);
+        reset.property("disabled", !focused && T.startYear === data.minYear && T.endYear === data.maxYear);
+        const networkMessage = teamAbsenceMessage(focusedTeamId) ||
+            (graph.edges.length === 0 ? "No inter-team episodes in this period." : "");
+        message.text(networkMessage).property("hidden", !networkMessage);
 
         // The transparent line makes even a thin edge easy to select.
         const links = edges.selectAll("g.edge").data(graph.edges, e => e.pairKey).join(enter => {

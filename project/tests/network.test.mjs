@@ -68,7 +68,9 @@ test("M1–M4: all three views receive the same model, with independent filters"
     assert.equal(base.graph.nodes.length, 31);
     assert.equal(base.graph.edges.length, 141);
     const scales = networkScales(store.domains);
-    assert.ok(Math.abs(scales.radius(4) ** 2 / scales.radius(1) ** 2 - 4) < 1e-10);
+    assert.equal(scales.radius(0), 0);
+    assert.equal(scales.radius(store.domains.maxDegree), 23);
+    assert.ok(Math.abs(scales.radius(4) / scales.radius(1) - 4 ** 0.5716) < 1e-10);
     assert.equal(scales.thickness(6), 6 * scales.thickness(1));
 
     // M1: peak year and tied maxima, with graph and ranking agreeing.
@@ -121,6 +123,13 @@ test("M1–M4: all three views receive the same model, with independent filters"
     assert.equal(current().state.relational.type, "pair");
     store.reset();
     assert.deepEqual(current().state, base.state);
+
+    store.setPeriod({ startYear: emptyYear, endYear: emptyYear });
+    store.setRelation({ type: "team", teamId: "mets" });
+    assert.equal(current().graph.nodeMap.has("mets"), false);
+    assert.deepEqual(networkMarks(current(), teams).nodes.map(({ teamId, ghost }) => [teamId, ghost]),
+        [["mets", true]]);
+    assert.equal(current().state.temporal.startYear, emptyYear);
 
     // Special episodes are in the timeline and details, never in the graph.
     store.setPeriod({ startYear: 1966, endYear: 1966 });

@@ -14,6 +14,11 @@
 .network-svg .visible-edge, .network-svg .visible-node, .network-svg .selection-ring { pointer-events: none; }
 .network-svg .selection-ring { fill: none; stroke: #2563a6; stroke-width: 1.5; }
 .network-svg .team:focus-visible .visible-node, .network-svg .edge:focus-visible .visible-edge { stroke: #193247; stroke-dasharray: 3 2; }
+.network-svg .edge:focus-visible { opacity: 1; }
+@media (hover: hover) {
+    .network-svg .edge:hover { opacity: 1; }
+    .network-svg .edge:hover .visible-edge { stroke: #193247; }
+}
 .network-label { font-size: 14px; fill: #193247; paint-order: stroke; stroke: white; stroke-width: 2px; }
 .network-legend, .network-message { font-size: 12px; color: var(--secondary-text); }
 .network-message { position: absolute; bottom: 25px; left: 0; pointer-events: none; background: white; }
@@ -23,6 +28,8 @@
 .network-dialog h3 { margin-top: 0; }
 .network-dialog form { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
 .network-dialog label { display: grid; gap: 4px; }
+.network-team-notice { margin: 8px 0 0; font-size: 0.875rem; }
+.network-team-notice:empty { margin: 0; }
 
 /* Give the main view more height on desktop; keep the original mobile layout. */
 @media (min-width: 761px) {

@@ -503,12 +503,13 @@ Valutare `requestAnimationFrame` solo se necessario.
 
 - Hover: interazione transitoria.
 - Click: selezione persistente.
+- Find team: seleziona una squadra dal registro completo e preserva il filtro temporale. Se la squadra è inattiva nel periodo, la ricerca segnala l'assenza e la conferma la mostra come ghost node.
 - Clear period: ripristina l'intero archivio preservando il focus relazionale.
 - Clear relation/focus: rimuove il focus preservando il periodo.
 - Reset all: ripristina il contesto analitico iniziale.
 - Reset layout: ripristina le coordinate originali, indipendentemente dal contesto analitico.
 - Fit view: adatta geometricamente il grafo alla viewport senza modificare gli aggregati.
-- Il click sullo sfondo non deve cancellare automaticamente le selezioni.
+- Il click sullo sfondo della Network View equivale a Clear focus e preserva il periodo. Pan e drag non cancellano il focus.
 - Zoom, pan e drag non devono modificare il contesto analitico.
 
 ## 10. Visualization Design
@@ -527,11 +528,11 @@ Il grado pesato del nodo è la somma dei pesi degli archi incidenti.
 
 Non utilizzare la direzione degli archi per codificare charger e pitcher. L'assegnazione dei ruoli viene mostrata nel Details Panel.
 
-L'area del nodo deve essere direttamente proporzionale al grado pesato.
+La dimensione del nodo codifica il grado pesato con la compensazione percettiva di Flannery, approvata in sostituzione della proporzionalità diretta dell'area. Il raggio massimo resta fisso e l'area cresce con il grado pesato elevato alla potenza 1.1432.
 
 Formula:
 
-r(v) = rMax × sqrt(weightedDegree(v) / maxDegree)
+r(v) = rMax × (weightedDegree(v) / maxDegree)^0.5716
 
 Lo spessore dell'arco deve essere direttamente proporzionale al peso.
 
@@ -1633,7 +1634,7 @@ Possono essere modificati durante D7 o in caso di problemi evidenti di leggibili
 
 La funzione `createVisualScales(domains)` costruisce le visual functions globali.
 
-Il raggio è proporzionale alla radice quadrata del grado pesato normalizzato.
+Il pacchetto D3 iniziale usava la radice quadrata del grado pesato normalizzato. L'implementazione attuale usa la compensazione di Flannery descritta nella sezione 10.
 
 Lo spessore è direttamente proporzionale al peso normalizzato.
 
