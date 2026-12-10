@@ -1,0 +1,180 @@
+.details-root > * {
+    margin: 0 0 14px;
+}
+
+.details-root h3,
+.details-root h4,
+.details-root h5 {
+    margin: 0 0 6px;
+}
+
+.details-muted {
+    color: #536b7d;
+    font-size: 0.875rem;
+}
+
+.details-context p {
+    margin: 0;
+}
+
+.details-root > .details-context,
+.details-root > .details-metrics {
+    margin-bottom: 8px;
+}
+
+.details-metrics {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+    gap: 6px;
+}
+
+.details-metrics > div {
+    padding: 6px 8px;
+    border: 1px solid #dce3e8;
+    border-radius: 5px;
+    background: #f5f8fa;
+}
+
+.details-metrics dt,
+.details-fields dt {
+    font-size: 0.8125rem;
+}
+
+.details-metrics dd {
+    margin: 4px 0 0;
+    font-size: 1.125rem;
+    font-weight: 700;
+}
+
+.details-bars,
+.details-episodes {
+    padding: 0;
+    margin: 0;
+    list-style: none;
+}
+
+.details-bars li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(2rem, 0.65fr) 3ch;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 0;
+    font-size: 0.875rem;
+}
+
+.details-ranking-headings,
+.details-ranked-bars li {
+    display: grid;
+    grid-template-columns: 2.5rem minmax(0, 1fr) minmax(2rem, 0.65fr) minmax(4.5rem, 8.5rem);
+    align-items: center;
+    gap: 8px;
+}
+
+.details-ranking-headings {
+    padding: 4px 0;
+    border-bottom: 1px solid #dce3e8;
+    color: #536b7d;
+    font-size: 0.8125rem;
+    font-weight: 700;
+}
+
+.details-ranking-headings .details-bar-value {
+    grid-column: 4;
+}
+
+.details-ranking-title h4 {
+    margin-bottom: 2px;
+}
+
+.details-ranking-note {
+    margin: 0 0 4px;
+    font-size: 0.75rem;
+}
+
+.details-bar-rank {
+    font-variant-numeric: tabular-nums;
+}
+
+.details-bar-label,
+.details-episode-body {
+    overflow-wrap: anywhere;
+}
+
+.details-bar-track {
+    height: 8px;
+    background: #eef2f5;
+}
+
+.details-bar-track > span {
+    display: block;
+    height: 100%;
+    background: #2563a6;
+}
+
+.details-bar-value {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+.details-root summary {
+    padding: 6px 0;
+    cursor: pointer;
+}
+
+.details-ranking-more > summary,
+.details-root a {
+    color: #2563a6;
+}
+
+.details-episodes > li {
+    border-top: 1px solid #dce3e8;
+}
+
+.details-episodes time {
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.details-episode-participant {
+    display: inline-block;
+    max-width: 100%;
+    margin-inline-start: 0.6em;
+    overflow-wrap: anywhere;
+}
+
+.details-episode-body {
+    padding: 0 0 10px 12px;
+    font-size: 0.875rem;
+}
+
+.details-fields div {
+    display: grid;
+    grid-template-columns: minmax(5.5rem, 8rem) minmax(0, 1fr);
+    gap: 8px;
+    margin-bottom: 4px;
+}
+
+.details-fields dt {
+    font-weight: 700;
+}
+
+.details-fields dd,
+.details-notes {
+    margin: 0;
+}
+
+.details-notes {
+    margin-bottom: 10px;
+    white-space: pre-wrap;
+}
+
+.details-sources {
+    margin: 0;
+    padding-left: 1.25rem;
+}
+
+/* Ranking labels select the corresponding team or pair. */
+.details-select {
+    border: 0; background: none; padding: 0; text-align: left;
+    font: inherit; color: #2563a6; cursor: pointer; text-decoration: underline;
+}

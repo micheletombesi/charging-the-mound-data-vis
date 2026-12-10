@@ -1,0 +1,153 @@
+function orientation(a, b, point) {
+    return (b.x - a.x) * (point.y - a.y) - (b.y - a.y) * (point.x - a.x);
+}
+
+function intersects({ a, b }, { a: c, b: d }) {
+    return orientation(a, b, c) * orientation(a, b, d) < 0 &&
+        orientation(c, d, a) * orientation(c, d, b) < 0;
+}
+
+// Measure shared stroke length outside the endpoint circles. A shallow crossing
+// counts only when the two strokes remain in contact along a visible run.
+function sharedStrokeLength({ a, b, halfWidth }, { a: c, b: d, halfWidth: otherHalfWidth }) {
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const ex = d.x - c.x, ey = d.y - c.y;
+    const length = Math.hypot(dx, dy), otherLength = Math.hypot(ex, ey);
+    if (length <= a.radius + b.radius || otherLength <= c.radius + d.radius ||
+        Math.abs(dx * ey - dy * ex) > 0.21 * length * otherLength) return 0;
+
+    const ux = dx / length, uy = dy / length;
+    const vx = ex / otherLength, vy = ey / otherLength;
+    const startX = c.x + vx * c.radius - a.x, startY = c.y + vy * c.radius - a.y;
+    const endX = d.x - vx * d.radius - a.x, endY = d.y - vy * d.radius - a.y;
+    const projectedStart = startX * ux + startY * uy;
+    const projectedEnd = endX * ux + endY * uy;
+    let left = Math.max(a.radius, Math.min(projectedStart, projectedEnd));
+    let right = Math.min(length - b.radius, Math.max(projectedStart, projectedEnd));
+    if (left >= right) return 0;
+
+    const offset = startY * ux - startX * uy;
+    const slope = (vx * -uy + vy * ux) / (vx * ux + vy * uy);
+    const clearance = halfWidth + otherHalfWidth;
+    if (Math.abs(slope) < 1e-10) return Math.abs(offset) < clearance ? right - left : 0;
+    const firstContact = projectedStart + (-clearance - offset) / slope;
+    const lastContact = projectedStart + (clearance - offset) / slope;
+    left = Math.max(left, Math.min(firstContact, lastContact));
+    right = Math.min(right, Math.max(firstContact, lastContact));
+    return Math.max(0, right - left);
+}
+
+function pointSegmentDistanceSquared(point, { a, b }) {
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const lengthSquared = dx * dx + dy * dy;
+    const projection = lengthSquared ? ((point.x - a.x) * dx + (point.y - a.y) * dy) / lengthSquared : 0;
+    const t = Math.max(0, Math.min(1, projection));
+    return (point.x - a.x - t * dx) ** 2 + (point.y - a.y - t * dy) ** 2;
+}
+
+function buildChecks(graph, positions, { radius, thickness }) {
+    const nodes = graph.nodes.map(node => {
+        const origin = positions.get(node.teamId);
+        return { ...origin, origin, id: node.teamId, radius: radius(node.weightedDegree) };
+    }).sort((a, b) => a.id.localeCompare(b.id, "en"));
+    const byId = new Map(nodes.map(node => [node.id, node]));
+    const edges = graph.edges.map(edge => ({
+        a: byId.get(edge.source), b: byId.get(edge.target), halfWidth: thickness(edge.weight) / 2
+    }));
+    const all = { nodePairs: [], edgePairs: [], nodeEdges: [] };
+    const byNode = new Map(nodes.map(node => [node.id, { nodePairs: [], edgePairs: [], nodeEdges: [] }]));
+
+    // A move can only change checks involving that node or one of its incident edges.
+    function add(category, check, involved) {
+        all[category].push(check);
+        for (const node of involved) byNode.get(node.id)[category].push(check);
+    }
+
+    for (const [index, a] of nodes.entries()) {
+        for (const b of nodes.slice(index + 1)) {
+            add("nodePairs", { a, b, clearanceSquared: (a.radius + b.radius) ** 2 }, [a, b]);
+        }
+    }
+    for (const [index, edge] of edges.entries()) {
+        const { a, b, halfWidth } = edge;
+        for (const other of edges.slice(index + 1)) {
+            const involved = new Set([a, b, other.a, other.b]);
+            add("edgePairs", { edge, other, incident: involved.size < 4 }, involved);
+        }
+        for (const node of nodes) {
+            if (node === a || node === b) continue;
+            const clearanceSquared = (node.radius + halfWidth) ** 2;
+            add("nodeEdges", { node, edge, clearanceSquared }, [node, a, b]);
+        }
+    }
+    return { nodes, all, byNode };
+}
+
+function measure({ nodePairs, edgePairs, nodeEdges }) {
+    let nodeOverlaps = 0, crossings = 0, nodeEdgeOverlaps = 0, edgeOverlaps = 0;
+    for (const { a, b, clearanceSquared } of nodePairs) {
+        if ((a.x - b.x) ** 2 + (a.y - b.y) ** 2 < clearanceSquared) nodeOverlaps++;
+    }
+    for (const { edge, other, incident } of edgePairs) {
+        if (!incident && intersects(edge, other)) crossings++;
+        const minimumRun = Math.max(12, 4 * (edge.halfWidth + other.halfWidth));
+        if (sharedStrokeLength(edge, other) >= minimumRun) edgeOverlaps++;
+    }
+    for (const { node, edge, clearanceSquared } of nodeEdges) {
+        if (pointSegmentDistanceSquared(node, edge) < clearanceSquared) nodeEdgeOverlaps++;
+    }
+    return { nodeOverlaps, crossings, nodeEdgeOverlaps, edgeOverlaps };
+}
+
+export function measureNetworkGeometry(graph, positions, scales) {
+    return measure(buildChecks(graph, positions, scales).all);
+}
+
+const DIRECTIONS = Array.from({ length: 8 }, (_, index) => {
+    const angle = index * Math.PI / 4;
+    return [Math.cos(angle), Math.sin(angle)];
+});
+
+const METRICS = ["nodeOverlaps", "edgeOverlaps", "crossings", "nodeEdgeOverlaps"];
+
+function improves(score, best, before) {
+    if (METRICS.some(key => score[key] > before[key])) return false;
+    const firstDifference = METRICS.find(key => score[key] !== best[key]);
+    return firstDifference !== undefined && score[firstDifference] < best[firstDifference];
+}
+
+export function refineNetworkLayout(graph, positions, scales, maxDisplacement = 120) {
+    const { nodes, byNode } = buildChecks(graph, positions, scales);
+    const maxDistanceSquared = maxDisplacement ** 2;
+    for (const divisor of [2, 4, 8, 16, 32, 64]) {
+        const step = maxDisplacement / divisor;
+        for (let pass = 0; pass < 2; pass++) {
+            let moved = false;
+            for (const node of nodes) {
+                const checks = byNode.get(node.id);
+                const before = measure(checks);
+                const { x, y } = node;
+                let best = before, bestX = x, bestY = y;
+                for (const [dx, dy] of DIRECTIONS) {
+                    const nextX = x + step * dx, nextY = y + step * dy;
+                    if ((nextX - node.origin.x) ** 2 + (nextY - node.origin.y) ** 2 > maxDistanceSquared) continue;
+                    node.x = nextX;
+                    node.y = nextY;
+                    const score = measure(checks);
+                    if (improves(score, best, before)) {
+                        best = score;
+                        bestX = nextX;
+                        bestY = nextY;
+                    }
+                }
+                node.x = bestX;
+                node.y = bestY;
+                if (best !== before) moved = true;
+            }
+            if (!moved) break;
+        }
+    }
+    const refined = new Map(positions);
+    for (const { id, x, y } of nodes) refined.set(id, { x, y });
+    return refined;
+}

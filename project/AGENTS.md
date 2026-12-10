@@ -1192,7 +1192,9 @@ Metriche approvate:
 
 GD4 deve essere considerata non applicabile se non esistono nodi comuni.
 
-Gli attraversamenti tra archi devono essere misurati, ma non rappresentano una forza o una penalizzazione implementata nel layout corrente.
+Il layout di riferimento usa la simulazione force-directed e una rifinitura geometrica deterministica successiva. La rifinitura prova spostamenti locali di un nodo alla volta e accetta solo quelli che riducono le collisioni tra nodi, le sovrapposizioni prolungate tra archi, gli incroci o le sovrapposizioni nodo-arco senza peggiorare gli altri conteggi. Il limite di spostamento si misura rispetto alla posizione iniziale. Il risultato è una soluzione locale e le coordinate ottenute restano persistenti durante le interazioni analitiche.
+
+Il controllo delle sovrapposizioni prolungate considera anche gli archi con un estremo in comune ed esclude il tratto coperto dai nodi. Conta i tratti quasi paralleli (angolo fino a circa 12°) i cui spessori si sovrappongono per almeno 12 unità SVG o per due volte la somma degli spessori, a seconda di quale soglia sia maggiore. Questo controllo è distinto da GD2, che conta gli incroci propri.
 
 Non introdurre automaticamente algoritmi di minimizzazione degli attraversamenti senza valutare la necessità.
 

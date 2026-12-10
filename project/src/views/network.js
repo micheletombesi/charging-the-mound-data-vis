@@ -1,0 +1,229 @@
+import { canonicalPair } from "../data/indexes.js";
+import { refineNetworkLayout } from "../layout/refineNetworkLayout.js";
+
+// Fixed scales: the same degree or weight always has the same visual size.
+export function networkScales(domains) {
+    return {
+        radius: degree => 23 * Math.sqrt(degree / Math.max(1, domains.maxDegree)),
+        thickness: weight => 6 * weight / Math.max(1, domains.maxEdgeWeight)
+    };
+}
+
+// Compute a reference layout once. D3 mutates its input, so use copies.
+export function referenceLayout(graph, teams, radius, d3 = globalThis.d3) {
+    const nodes = [...teams.values()].map(team => ({
+        ...team, weightedDegree: graph.nodeMap.get(team.teamId)?.weightedDegree ?? 0
+    })).sort((a, b) => a.teamId.localeCompare(b.teamId, "en"));
+    const links = graph.edges.map(e => ({ ...e }))
+        .sort((a, b) => a.pairKey.localeCompare(b.pairKey, "en"));
+
+    const simulation = d3.forceSimulation(nodes).stop()
+        .randomSource(d3.randomLcg(0.42))
+        .force("link", d3.forceLink(links).id(n => n.teamId).distance(135).strength(0.045))
+        .force("charge", d3.forceManyBody().strength(-650))
+        .force("collision", d3.forceCollide(n => Math.max(7, radius(n.weightedDegree)) + 9).iterations(3))
+        .force("center", d3.forceCenter(0, 0));
+    simulation.tick(300);
+
+    // Rotate the longest direction horizontally, without changing distances.
+    let angle = 0, longest = 0;
+    for (let i = 0; i < nodes.length; i++) {
+        for (let j = i + 1; j < nodes.length; j++) {
+            const dx = nodes[j].x - nodes[i].x;
+            const dy = nodes[j].y - nodes[i].y;
+            const distance = dx * dx + dy * dy;
+            if (distance > longest) {
+                longest = distance;
+                angle = Math.atan2(dy, dx);
+            }
+        }
+    }
+    const c = Math.cos(angle), s = Math.sin(angle);
+    return new Map(nodes.map(n => [n.teamId, {
+        x: n.x * c + n.y * s,
+        y: -n.x * s + n.y * c
+    }]));
+}
+
+// Only the period determines graph topology. Focus changes emphasis, not size.
+export function networkMarks(model, teams) {
+    const { graph, state: { relational: R } } = model;
+    const selected = new Set(R.type === "team" ? [R.teamId]
+        : R.type === "pair" ? [R.teamA, R.teamB] : []);
+    const neighbors = model.neighborhood?.neighbors ?? new Set();
+    const pair = R.type === "pair" ? canonicalPair(R.teamA, R.teamB) : null;
+    const nodes = graph.nodes.map(n => ({ ...n, ghost: false }));
+    for (const id of selected) {
+        if (!graph.nodeMap.has(id)) nodes.push({
+            teamId: id, label: teams.get(id).label, weightedDegree: 0, ghost: true
+        });
+    }
+    return {
+        nodes, selected, neighbors,
+        nodeActive: n => R.type === "all" || selected.has(n.teamId) || neighbors.has(n.teamId),
+        edgeActive: e => R.type === "all" || e.pairKey === pair ||
+            (R.type === "team" && (e.source === R.teamId || e.target === R.teamId))
+    };
+}
+
+export function createNetworkView(container, { data, domains, overview, store }, d3 = globalThis.d3) {
+    const teams = data.teamRegistry;
+    const { radius, thickness } = networkScales(domains);
+    const initial = referenceLayout(overview.graph, teams, radius, d3);
+    const original = refineNetworkLayout(overview.graph, initial, { radius, thickness });
+    // Replace whole coordinate objects on drag: a shallow Map copy is enough.
+    let positions = new Map(original);
+    let firstRender = true;
+    const r = n => n.ghost ? 7 : radius(n.weightedDegree);
+    const root = d3.select(container).classed("network-root", true);
+    const toolbar = root.append("div").attr("class", "network-toolbar");
+    const status = toolbar.append("span").attr("role", "status");
+    const button = (label, action) => toolbar.append("button").attr("type", "button").text(label).on("click", action);
+    const clear = button("Clear focus", store.clearFocus);
+    button("Reset all", store.reset);
+    button("Reset layout", () => { positions = new Map(original); updateGeometry(); });
+    button("Fit view", fitView);
+
+    // Find relation works even for absent edges or inactive teams (M4).
+    const dialog = root.append("dialog").attr("class", "network-dialog");
+    button("Find relation", () => dialog.node().showModal());
+    dialog.append("h3").text("Find relation");
+    const form = dialog.append("form");
+    function teamSelect(label) {
+        const select = form.append("label").text(label).append("select");
+        select.selectAll("option").data([...teams.values()].sort((a, b) => a.label.localeCompare(b.label)))
+            .join("option").attr("value", t => t.teamId).text(t => t.label);
+        return select;
+    }
+    const first = teamSelect("First team"), second = teamSelect("Second team");
+    second.property("selectedIndex", 1);
+    const confirm = form.append("button").attr("type", "submit").text("Find");
+    form.append("button").attr("type", "button").text("Cancel").on("click", () => dialog.node().close());
+    const checkPair = () => confirm.property("disabled", first.property("value") === second.property("value"));
+    first.on("change", checkPair);
+    second.on("change", checkPair);
+    checkPair();
+    form.on("submit", event => {
+        event.preventDefault();
+        const teamA = first.property("value"), teamB = second.property("value");
+        if (teamA === teamB) return;
+        dialog.node().close();
+        store.setRelation({ type: "pair", teamA, teamB });
+    });
+
+    // A fixed viewBox derived from the full layout preserves the mental map.
+    const coords = [...original.values()];
+    const [left, right] = d3.extent(coords, p => p.x);
+    const [top, bottom] = d3.extent(coords, p => p.y);
+    const svg = root.append("svg").attr("class", "network-svg")
+        .attr("viewBox", `${left - 55} ${top - 35} ${right - left + 110} ${bottom - top + 90}`)
+        .attr("preserveAspectRatio", "xMidYMid meet")
+        .attr("aria-label", "Weighted undirected team network");
+    const scene = svg.append("g");
+    const edges = scene.append("g"), nodes = scene.append("g");
+    const labels = scene.append("g").attr("pointer-events", "none");
+    const zoom = d3.zoom().scaleExtent([0.3, 8]).on("zoom", e => scene.attr("transform", e.transform));
+    svg.call(zoom).on("dblclick.zoom", null);
+    const message = root.append("div").attr("class", "network-message").attr("role", "status");
+    root.append("div").attr("class", "network-legend")
+        .text("Node area: inter-team involvement · Edge width: pair episodes · Dashed node: inactive selection");
+
+    function fitView() {
+        const b = scene.node().getBBox();
+        if (!b.width || !b.height) return;
+        const v = svg.node().viewBox.baseVal;
+        const k = Math.min(8, (v.width - 30) / b.width, (v.height - 30) / b.height);
+        svg.call(zoom.transform, d3.zoomIdentity
+            .translate(v.x + v.width / 2 - k * (b.x + b.width / 2),
+                v.y + v.height / 2 - k * (b.y + b.height / 2)).scale(k));
+    }
+
+    function updateGeometry() {
+        edges.selectAll("line")
+            .attr("x1", e => positions.get(e.source).x).attr("y1", e => positions.get(e.source).y)
+            .attr("x2", e => positions.get(e.target).x).attr("y2", e => positions.get(e.target).y);
+        nodes.selectAll("g.team").attr("transform", n => {
+            const { x, y } = positions.get(n.teamId);
+            return `translate(${x},${y})`;
+        });
+        labels.selectAll("text").attr("x", n => positions.get(n.teamId).x)
+            .attr("y", n => positions.get(n.teamId).y + r(n) + 15);
+    }
+    const drag = d3.drag().container(() => scene.node()).subject((e, n) => positions.get(n.teamId))
+        .on("drag", (e, n) => {
+            positions.set(n.teamId, { x: e.x, y: e.y });
+            updateGeometry();
+        });
+    function activate(event, relation) {
+        if (event.type === "click" || event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            store.setRelation(relation);
+        }
+    }
+
+    function render(model) {
+        const { graph, state: { temporal: T, relational: R } } = model;
+        const marks = networkMarks(model, teams);
+        const focused = R.type !== "all";
+        const focus = R.type === "team" ? teams.get(R.teamId).label
+            : R.type === "pair" ? `${teams.get(R.teamA).label} – ${teams.get(R.teamB).label}` : "All teams";
+        const description = `${T.startYear}–${T.endYear} · ${focus} · ${graph.nodes.length} teams · ${graph.edges.length} pairs`;
+        status.text(description).attr("title", description);
+        clear.property("disabled", !focused);
+        message.text(graph.edges.length === 0 ? "No inter-team episodes in this period." : "")
+            .property("hidden", graph.edges.length !== 0);
+
+        // The transparent line makes even a thin edge easy to select.
+        const links = edges.selectAll("g.edge").data(graph.edges, e => e.pairKey).join(enter => {
+            const g = enter.append("g").attr("class", "edge").attr("role", "button").attr("tabindex", 0);
+            g.append("line").attr("class", "visible-edge");
+            g.append("line").attr("class", "hit-edge");
+            g.append("title");
+            return g;
+        });
+        links.attr("opacity", e => marks.edgeActive(e) ? (focused ? 1 : 0.65) : 0.12)
+            .attr("aria-label", e => `${e.label}: ${e.weight} episodes`)
+            .on("click keydown", (event, e) => activate(event, { type: "pair", teamA: e.source, teamB: e.target }));
+        links.select(".visible-edge").attr("stroke", e => focused && marks.edgeActive(e) ? "#2563a6" : "#829caf")
+            .attr("stroke-width", e => thickness(e.weight));
+        links.select(".hit-edge").attr("stroke-width", e => Math.max(10, thickness(e.weight)));
+        links.select("title").text(e => `${e.label}: ${e.weight} episodes`);
+        links.sort((a, b) => Number(marks.edgeActive(a)) - Number(marks.edgeActive(b)));
+
+        const circles = nodes.selectAll("g.team").data(marks.nodes, n => n.teamId).join(enter => {
+            const g = enter.append("g").attr("class", "team").attr("role", "button").attr("tabindex", 0);
+            g.append("circle").attr("class", "hit-node");
+            g.append("circle").attr("class", "visible-node");
+            g.append("circle").attr("class", "selection-ring");
+            g.append("title");
+            return g;
+        });
+        circles.attr("opacity", n => marks.nodeActive(n) ? 1 : 0.22)
+            .attr("aria-label", n => `${n.label}: ${n.weightedDegree} inter-team episodes`)
+            .on("click keydown", (event, n) => activate(event, { type: "team", teamId: n.teamId })).call(drag);
+        circles.select(".hit-node").attr("r", n => Math.max(10, r(n)));
+        circles.select(".visible-node").attr("r", r)
+            .attr("fill", n => n.ghost ? "none" : marks.selected.has(n.teamId) ? "#2563a6"
+                : marks.neighbors.has(n.teamId) ? "#7ca8d0" : "#829caf")
+            .attr("stroke", n => n.ghost ? "#2563a6" : "none")
+            .attr("stroke-dasharray", n => n.ghost ? "3 2" : null);
+        circles.select(".selection-ring").attr("r", n => r(n) + 3)
+            .attr("display", n => marks.selected.has(n.teamId) && !n.ghost ? null : "none");
+        circles.select("title").text(n => `${n.label}: ${n.weightedDegree} inter-team episodes`);
+        circles.sort((a, b) => Number(marks.selected.has(a.teamId)) - Number(marks.selected.has(b.teamId)));
+        labels.selectAll("text").data(marks.nodes, n => n.teamId).join("text")
+            .attr("class", "network-label").attr("text-anchor", "middle")
+            .attr("opacity", n => marks.nodeActive(n) ? 1 : 0.25)
+            .attr("font-weight", n => marks.selected.has(n.teamId) ? 700 : 400).text(n => n.label)
+            .sort((a, b) => Number(marks.selected.has(a.teamId)) - Number(marks.selected.has(b.teamId)));
+        updateGeometry();
+        // Fit once using the actual marks (including text), then keep the frame fixed.
+        if (firstRender && marks.nodes.length) {
+            const b = scene.node().getBBox();
+            const margin = 16;
+            svg.attr("viewBox", `${b.x - margin} ${b.y - margin} ${b.width + 2 * margin} ${b.height + 2 * margin}`);
+            firstRender = false;
+        }
+    }
+    return { render };
+}

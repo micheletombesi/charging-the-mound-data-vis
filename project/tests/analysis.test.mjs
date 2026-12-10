@@ -9,7 +9,15 @@ validateDataset(dataset);
 const data = buildIndexes(dataset);
 const {overview, domains} = createAnalysis(data);
 const sum = xs => xs.reduce((a,b)=>a+b,0);
+const expectedTeamReferences = data.events.map(event =>
+    new Set([event.chargerTeamId, event.pitcherTeamId].filter(id => id !== null)).size);
+assert.equal(sum(data.yearIndex.map(group => group.length)), data.events.length);
+assert.deepEqual(data.globalDistribution, data.yearIndex.map(group => group.length));
 assert.equal(sum(data.globalDistribution), data.events.length);
+assert.equal(sum(Array.from(data.teamIndex.values(), group => group.length)), sum(expectedTeamReferences));
+assert.equal(sum(Array.from(data.pairIndex.values(), group => group.length)),
+    data.events.filter(event => event.isInterTeam).length);
+assert.equal(canonicalPair('indians', 'tigers'), canonicalPair('tigers', 'indians'));
 assert.deepEqual(domains,{maxDegree:29,maxEdgeWeight:6,maxAnnualCount:13});
 assert.equal(overview.graph.nodes.length,31); assert.equal(overview.graph.edges.length,141);
 let checks=0;
