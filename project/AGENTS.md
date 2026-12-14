@@ -367,9 +367,9 @@ Il confronto simultaneo tra intervalli non fa parte delle funzionalità attualme
 
 La dashboard utilizza tre coordinated multiple views:
 
-- Network View nella fascia superiore, a tutta larghezza.
-- Timeline View nella fascia inferiore sinistra.
-- Details Panel nella fascia inferiore destra.
+- Su desktop, Network View e Timeline View condividono la colonna sinistra con la rete sopra.
+- Il Details Panel occupa la colonna destra a tutta altezza, con scorrimento interno.
+- Sugli schermi stretti, le tre viste si impilano nell'ordine Network, Timeline e Details.
 
 L'header contiene il titolo, il contesto corrente e i controlli principali.
 
@@ -504,6 +504,7 @@ Valutare `requestAnimationFrame` solo se necessario.
 - Hover: interazione transitoria.
 - Click: selezione persistente.
 - Find team: seleziona una squadra dal registro completo e preserva il filtro temporale. Se la squadra è inattiva nel periodo, la ricerca segnala l'assenza e la conferma la mostra come ghost node.
+- Con una squadra già selezionata, Shift+click su un altro nodo seleziona la coppia come Find relation, anche se l'arco è assente nel periodo.
 - Clear period: ripristina l'intero archivio preservando il focus relazionale.
 - Clear relation/focus: rimuove il focus preservando il periodo.
 - Reset all: ripristina il contesto analitico iniziale.
@@ -1137,7 +1138,7 @@ L'inizializzazione deve essere deterministica:
 
 Eseguire la simulazione manualmente tramite `simulation.stop()` e `simulation.tick()`.
 
-Terminare al raggiungimento della soglia alphaMin o del limite massimo di tick.
+Terminare quando lo spostamento massimo dei nodi tra due tick consecutivi è al più epsilon, fissato a 0.01 unità del layout.
 
 La convergenza di alpha non garantisce un ottimo geometrico globale.
 
@@ -1196,6 +1197,8 @@ GD4 deve essere considerata non applicabile se non esistono nodi comuni.
 Il layout di riferimento usa la simulazione force-directed e una rifinitura geometrica deterministica successiva. La rifinitura prova spostamenti locali di un nodo alla volta e accetta solo quelli che riducono le collisioni tra nodi, le sovrapposizioni prolungate tra archi, gli incroci o le sovrapposizioni nodo-arco senza peggiorare gli altri conteggi. Il limite di spostamento si misura rispetto alla posizione iniziale. Il risultato è una soluzione locale e le coordinate ottenute restano persistenti durante le interazioni analitiche.
 
 Il controllo delle sovrapposizioni prolungate considera anche gli archi con un estremo in comune ed esclude il tratto coperto dai nodi. Conta i tratti quasi paralleli (angolo fino a circa 12°) i cui spessori si sovrappongono per almeno 12 unità SVG o per due volte la somma degli spessori, a seconda di quale soglia sia maggiore. Questo controllo è distinto da GD2, che conta gli incroci propri.
+
+Dopo la rifinitura, una rotazione rigida allinea orizzontalmente l'asse principale del layout, preservando distanze e geometria delle intersezioni.
 
 Non introdurre automaticamente algoritmi di minimizzazione degli attraversamenti senza valutare la necessità.
 

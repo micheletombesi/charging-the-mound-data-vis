@@ -4,11 +4,26 @@ import { test } from "node:test";
 import { buildIndexes, canonicalPair } from "../src/data/indexes.js";
 import { measureNetworkGeometry, refineNetworkLayout } from "../src/layout/refineNetworkLayout.js";
 import { createAnalysisStore } from "../src/state/store.js";
-import { networkMarks, networkScales } from "../src/views/network.js";
+import { networkMarks, networkScales, orientNetworkHorizontally } from "../src/views/network.js";
 import { getAnnualSegments } from "../src/views/timeline.js";
 
 const data = buildIndexes(JSON.parse(readFileSync(new URL("../public/data/events_1.json", import.meta.url))));
 const teams = data.teamRegistry;
+
+test("horizontal orientation preserves distances between nodes", () => {
+    const diagonal = new Map([
+        ["a", { x: 1, y: 1 }], ["b", { x: 3, y: 3 }], ["c", { x: 6, y: 6 }]
+    ]);
+    const horizontal = orientNetworkHorizontally(diagonal);
+    for (const [id, point] of horizontal) {
+        assert.ok(Math.abs(point.y - horizontal.get("a").y) < 1e-10);
+        for (const [otherId, other] of horizontal) {
+            const a = diagonal.get(id), b = diagonal.get(otherId);
+            assert.ok(Math.abs(Math.hypot(a.x - b.x, a.y - b.y) -
+                Math.hypot(point.x - other.x, point.y - other.y)) < 1e-10);
+        }
+    }
+});
 
 test("layout refinement reduces a crossing without introducing node overlaps", () => {
     const graph = {

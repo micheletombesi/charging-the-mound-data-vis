@@ -28,14 +28,14 @@ body {
 }
 
 #app-header {
-    padding: 8px calc(var(--dashboard-gap) + var(--panel-padding));
+    padding: 6px calc(var(--dashboard-gap) + var(--panel-padding));
     background: var(--panel-background);
     border-bottom: 1px solid var(--panel-border);
 }
 
 #app-header h1 {
     margin: 0 0 2px;
-    font-size: clamp(1.25rem, 1.05rem + 0.65vw, 1.65rem);
+    font-size: clamp(1.25rem, 1.05rem + 0.55vw, 1.55rem);
     line-height: 1.15;
     letter-spacing: -0.025em;
 }
@@ -112,6 +112,18 @@ body {
 .view :is(button, input, select, summary, a):focus-visible {
     outline: 2px solid var(--focus-outline);
     outline-offset: -2px;
+}
+
+.chart-tooltip {
+    position: absolute;
+    z-index: 1;
+    max-width: 100%;
+    padding: 6px 9px;
+    border-radius: 5px;
+    color: white;
+    background: #193247;
+    font-size: 12px;
+    pointer-events: none;
 }
 
 svg {

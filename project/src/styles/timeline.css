@@ -113,18 +113,6 @@
     fill-opacity: 0.45;
 }
 
-.timeline-tooltip {
-    position: absolute;
-    z-index: 1;
-    max-width: 100%;
-    padding: 6px 9px;
-    border-radius: 5px;
-    color: white;
-    background: #193247;
-    font-size: 12px;
-    pointer-events: none;
-}
-
 .timeline-brush .overlay {
     cursor: pointer;
 }

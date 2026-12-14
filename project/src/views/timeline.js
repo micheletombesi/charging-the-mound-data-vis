@@ -63,7 +63,7 @@ export function createTimelineView(container, { data, domains, onPeriodChange },
     const xAxis = plot.append("g");
     const yAxis = plot.append("g");
     const brushLayer = plot.append("g").attr("class", "timeline-brush");
-    const tooltip = root.append("div").attr("class", "timeline-tooltip")
+    const tooltip = root.append("div").attr("class", "chart-tooltip")
         .attr("role", "tooltip").property("hidden", true);
 
     let model;

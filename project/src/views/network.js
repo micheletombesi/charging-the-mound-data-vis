@@ -3,6 +3,7 @@ import { refineNetworkLayout } from "../layout/refineNetworkLayout.js";
 
 const FLANNERY_RADIUS_EXPONENT = 0.5716;
 const MAX_LAYOUT_DISPLACEMENT = 144;
+const CONVERGENCE_EPSILON = 0.01;
 
 // Fixed scales: the same degree or weight always has the same visual size.
 export function networkScales(domains) {
@@ -26,26 +27,36 @@ export function referenceLayout(graph, teams, radius, d3 = globalThis.d3) {
         .force("charge", d3.forceManyBody().strength(-650))
         .force("collision", d3.forceCollide(n => Math.max(7, radius(n.weightedDegree)) + 9).iterations(3))
         .force("center", d3.forceCenter(0, 0));
-    simulation.tick(300);
-
-    // Rotate the longest direction horizontally, without changing distances.
-    let angle = 0, longest = 0;
-    for (let i = 0; i < nodes.length; i++) {
-        for (let j = i + 1; j < nodes.length; j++) {
-            const dx = nodes[j].x - nodes[i].x;
-            const dy = nodes[j].y - nodes[i].y;
-            const distance = dx * dx + dy * dy;
-            if (distance > longest) {
-                longest = distance;
-                angle = Math.atan2(dy, dx);
-            }
-        }
+    // Pre-compute until the simulation converges, with a safety limit.
+    const maxTicks = 600;
+    let ticks = 0;
+    while (simulation.alpha() > simulation.alphaMin() && ticks < maxTicks) {
+        simulation.tick();
+        ticks++;
     }
-    const c = Math.cos(angle), s = Math.sin(angle);
-    return new Map(nodes.map(n => [n.teamId, {
-        x: n.x * c + n.y * s,
-        y: -n.x * s + n.y * c
-    }]));
+
+    return new Map(nodes.map(n => [n.teamId, { x: n.x, y: n.y }]));
+}
+
+// Align the principal axis of the refined layout with the horizontal axis.
+export function orientNetworkHorizontally(positions) {
+    if (positions.size < 2) return positions;
+    const points = [...positions.values()];
+    const cx = points.reduce((sum, p) => sum + p.x, 0) / points.length;
+    const cy = points.reduce((sum, p) => sum + p.y, 0) / points.length;
+    let xx = 0, yy = 0, xy = 0;
+    for (const point of points) {
+        const x = point.x - cx, y = point.y - cy;
+        xx += x * x;
+        yy += y * y;
+        xy += x * y;
+    }
+    const angle = Math.atan2(2 * xy, xx - yy) / 2;
+    const cos = Math.cos(angle), sin = Math.sin(angle);
+    return new Map([...positions].map(([id, point]) => {
+        const x = point.x - cx, y = point.y - cy;
+        return [id, { x: cx + x * cos + y * sin, y: cy - x * sin + y * cos }];
+    }));
 }
 
 // Only the period determines graph topology. Focus changes emphasis, not size.
@@ -73,7 +84,8 @@ export function createNetworkView(container, { data, domains, overview, store },
     const teams = data.teamRegistry;
     const { radius, thickness } = networkScales(domains);
     const initial = referenceLayout(overview.graph, teams, radius, d3);
-    const original = refineNetworkLayout(overview.graph, initial, { radius, thickness }, MAX_LAYOUT_DISPLACEMENT);
+    const original = orientNetworkHorizontally(
+        refineNetworkLayout(overview.graph, initial, { radius, thickness }, MAX_LAYOUT_DISPLACEMENT));
     // Replace whole coordinate objects on drag: a shallow Map copy is enough.
     let positions = new Map(original);
     let firstRender = true;
@@ -82,10 +94,6 @@ export function createNetworkView(container, { data, domains, overview, store },
     const toolbar = root.append("div").attr("class", "network-toolbar");
     const status = toolbar.append("span").attr("role", "status");
     const button = (label, action) => toolbar.append("button").attr("type", "button").text(label).on("click", action);
-    const clear = button("Clear focus", store.clearFocus)
-        .attr("title", "Clear the team or pair selection and keep the selected period");
-    const reset = button("Reset all", store.reset)
-        .attr("title", "Restore the full archive and clear the team or pair selection");
     button("Reset layout", () => { positions = new Map(original); updateGeometry(); });
     button("Fit view", fitView);
 
@@ -169,9 +177,27 @@ export function createNetworkView(container, { data, domains, overview, store },
         .on("click.clear-focus", event => {
             if (!event.defaultPrevented && event.target === svg.node()) store.clearFocus();
         });
-    const message = root.append("div").attr("class", "network-message").attr("role", "status");
-    root.append("div").attr("class", "network-legend")
+    const tooltip = root.append("div").attr("class", "chart-tooltip")
+        .attr("role", "tooltip").property("hidden", true);
+    const footer = root.append("div").attr("class", "network-footer");
+    const message = footer.append("div").attr("class", "network-message").attr("role", "status");
+    footer.append("div").attr("class", "network-legend")
         .text("Node size: inter-team involvement (Flannery-scaled) · Edge width: pair episodes · Dashed node: inactive selection");
+    const reset = footer.append("button").attr("type", "button").text("Reset focus and period")
+        .attr("title", "Restore the full timeline and clear the team or pair selection")
+        .on("click", store.reset);
+
+    function showTooltip(event, text) {
+        tooltip.text(text).property("hidden", false);
+        const bounds = container.getBoundingClientRect();
+        const left = Math.max(0, Math.min(event.clientX - bounds.left + 12, bounds.width - tooltip.node().offsetWidth));
+        const top = Math.max(0, event.clientY - bounds.top - tooltip.node().offsetHeight - 8);
+        tooltip.style("left", `${left}px`).style("top", `${top}px`);
+    }
+
+    const hideTooltip = () => tooltip.property("hidden", true);
+    const edgeText = e => `${e.label}: ${e.weight} episodes`;
+    const nodeText = n => `${n.label}: ${n.weightedDegree} inter-team episodes`;
 
     function fitView() {
         const b = scene.node().getBBox();
@@ -195,6 +221,7 @@ export function createNetworkView(container, { data, domains, overview, store },
             .attr("y", n => positions.get(n.teamId).y + r(n) + 15);
     }
     const drag = d3.drag().container(() => scene.node()).subject((e, n) => positions.get(n.teamId))
+        .on("start.tooltip", hideTooltip)
         .on("drag", (e, n) => {
             positions.set(n.teamId, { x: e.x, y: e.y });
             updateGeometry();
@@ -207,6 +234,7 @@ export function createNetworkView(container, { data, domains, overview, store },
     }
 
     function render(model) {
+        hideTooltip();
         const { graph, state: { temporal: T, relational: R } } = model;
         activeGraph = graph;
         focusedTeamId = R.type === "team" ? R.teamId : "";
@@ -217,7 +245,6 @@ export function createNetworkView(container, { data, domains, overview, store },
             : R.type === "pair" ? `${teams.get(R.teamA).label} – ${teams.get(R.teamB).label}` : "All teams";
         const description = `${T.startYear}–${T.endYear} · ${focus} · ${graph.nodes.length} teams · ${graph.edges.length} pairs`;
         status.text(description).attr("title", description);
-        clear.property("disabled", !focused);
         reset.property("disabled", !focused && T.startYear === data.minYear && T.endYear === data.maxYear);
         const networkMessage = teamAbsenceMessage(focusedTeamId) ||
             (graph.edges.length === 0 ? "No inter-team episodes in this period." : "");
@@ -228,16 +255,16 @@ export function createNetworkView(container, { data, domains, overview, store },
             const g = enter.append("g").attr("class", "edge").attr("role", "button").attr("tabindex", 0);
             g.append("line").attr("class", "visible-edge");
             g.append("line").attr("class", "hit-edge");
-            g.append("title");
             return g;
         });
         links.attr("opacity", e => marks.edgeActive(e) ? (focused ? 1 : 0.65) : 0.12)
-            .attr("aria-label", e => `${e.label}: ${e.weight} episodes`)
+            .attr("aria-label", edgeText)
+            .on("pointermove.tooltip", (event, e) => showTooltip(event, edgeText(e)))
+            .on("pointerleave.tooltip", hideTooltip)
             .on("click keydown", (event, e) => activate(event, { type: "pair", teamA: e.source, teamB: e.target }));
         links.select(".visible-edge").attr("stroke", e => focused && marks.edgeActive(e) ? "#2563a6" : "#829caf")
             .attr("stroke-width", e => thickness(e.weight));
         links.select(".hit-edge").attr("stroke-width", e => Math.max(10, thickness(e.weight)));
-        links.select("title").text(e => `${e.label}: ${e.weight} episodes`);
         links.sort((a, b) => Number(marks.edgeActive(a)) - Number(marks.edgeActive(b)));
 
         const circles = nodes.selectAll("g.team").data(marks.nodes, n => n.teamId).join(enter => {
@@ -245,12 +272,19 @@ export function createNetworkView(container, { data, domains, overview, store },
             g.append("circle").attr("class", "hit-node");
             g.append("circle").attr("class", "visible-node");
             g.append("circle").attr("class", "selection-ring");
-            g.append("title");
             return g;
         });
         circles.attr("opacity", n => marks.nodeActive(n) ? 1 : 0.22)
-            .attr("aria-label", n => `${n.label}: ${n.weightedDegree} inter-team episodes`)
-            .on("click keydown", (event, n) => activate(event, { type: "team", teamId: n.teamId })).call(drag);
+            .attr("aria-label", nodeText)
+            .on("pointermove.tooltip", (event, n) => showTooltip(event, nodeText(n)))
+            .on("pointerleave.tooltip", hideTooltip)
+            .on("click keydown", (event, n) => {
+                if (event.type === "click" && event.shiftKey && R.type === "team" && R.teamId !== n.teamId) {
+                    activate(event, { type: "pair", teamA: R.teamId, teamB: n.teamId });
+                } else {
+                    activate(event, { type: "team", teamId: n.teamId });
+                }
+            }).call(drag);
         circles.select(".hit-node").attr("r", n => Math.max(10, r(n)));
         circles.select(".visible-node").attr("r", r)
             .attr("fill", n => n.ghost ? "none" : marks.selected.has(n.teamId) ? "#2563a6"
@@ -259,7 +293,6 @@ export function createNetworkView(container, { data, domains, overview, store },
             .attr("stroke-dasharray", n => n.ghost ? "3 2" : null);
         circles.select(".selection-ring").attr("r", n => r(n) + 3)
             .attr("display", n => marks.selected.has(n.teamId) && !n.ghost ? null : "none");
-        circles.select("title").text(n => `${n.label}: ${n.weightedDegree} inter-team episodes`);
         circles.sort((a, b) => Number(marks.selected.has(a.teamId)) - Number(marks.selected.has(b.teamId)));
         labels.selectAll("text").data(marks.nodes, n => n.teamId).join("text")
             .attr("class", "network-label").attr("text-anchor", "middle")
