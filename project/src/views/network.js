@@ -1,5 +1,5 @@
 import { canonicalPair } from "../data/indexes.js";
-import { refineNetworkLayout } from "../layout/refineNetworkLayout.js";
+import { compactBottomOutlier, refineNetworkLayout } from "../layout/refineNetworkLayout.js";
 
 const FLANNERY_RADIUS_EXPONENT = 0.5716;
 const MAX_LAYOUT_DISPLACEMENT = 144;
@@ -82,10 +82,12 @@ export function networkMarks(model, teams) {
 
 export function createNetworkView(container, { data, domains, overview, store }, d3 = globalThis.d3) {
     const teams = data.teamRegistry;
-    const { radius, thickness } = networkScales(domains);
+    const scales = networkScales(domains);
+    const { radius, thickness } = scales;
     const initial = referenceLayout(overview.graph, teams, radius, d3);
-    const original = orientNetworkHorizontally(
-        refineNetworkLayout(overview.graph, initial, { radius, thickness }, MAX_LAYOUT_DISPLACEMENT));
+    const horizontal = orientNetworkHorizontally(
+        refineNetworkLayout(overview.graph, initial, scales, MAX_LAYOUT_DISPLACEMENT));
+    const original = compactBottomOutlier(overview.graph, horizontal, scales);
     // Replace whole coordinate objects on drag: a shallow Map copy is enough.
     let positions = new Map(original);
     let firstRender = true;
@@ -161,7 +163,7 @@ export function createNetworkView(container, { data, domains, overview, store },
         store.setRelation({ type: "pair", teamA, teamB });
     });
 
-    // A fixed viewBox derived from the full layout preserves the mental map.
+    // Keep the frame stable between explicit fits.
     const coords = [...original.values()];
     const [left, right] = d3.extent(coords, p => p.x);
     const [top, bottom] = d3.extent(coords, p => p.y);
@@ -201,12 +203,13 @@ export function createNetworkView(container, { data, domains, overview, store },
 
     function fitView() {
         const b = scene.node().getBBox();
-        if (!b.width || !b.height) return;
-        const v = svg.node().viewBox.baseVal;
-        const k = Math.min(8, (v.width - 30) / b.width, (v.height - 30) / b.height);
-        svg.call(zoom.transform, d3.zoomIdentity
-            .translate(v.x + v.width / 2 - k * (b.x + b.width / 2),
-                v.y + v.height / 2 - k * (b.y + b.height / 2)).scale(k));
+        const { width, height } = svg.node().getBoundingClientRect();
+        const padding = 12;
+        if (!b.width || !b.height || width <= 2 * padding || height <= 2 * padding) return;
+        const scale = Math.min((width - 2 * padding) / b.width, (height - 2 * padding) / b.height);
+        const w = width / scale, h = height / scale;
+        svg.attr("viewBox", `${b.x + (b.width - w) / 2} ${b.y + (b.height - h) / 2} ${w} ${h}`);
+        svg.call(zoom.transform, d3.zoomIdentity);
     }
 
     function updateGeometry() {
@@ -218,7 +221,7 @@ export function createNetworkView(container, { data, domains, overview, store },
             return `translate(${x},${y})`;
         });
         labels.selectAll("text").attr("x", n => positions.get(n.teamId).x)
-            .attr("y", n => positions.get(n.teamId).y + r(n) + 15);
+            .attr("y", n => positions.get(n.teamId).y + r(n) + 22);
     }
     const drag = d3.drag().container(() => scene.node()).subject((e, n) => positions.get(n.teamId))
         .on("start.tooltip", hideTooltip)
@@ -297,14 +300,12 @@ export function createNetworkView(container, { data, domains, overview, store },
         labels.selectAll("text").data(marks.nodes, n => n.teamId).join("text")
             .attr("class", "network-label").attr("text-anchor", "middle")
             .attr("opacity", n => marks.nodeActive(n) ? 1 : 0.25)
-            .attr("font-weight", n => marks.selected.has(n.teamId) ? 700 : 400).text(n => n.label)
+            .attr("font-weight", n => marks.selected.has(n.teamId) ? 700 : 600).text(n => n.label)
             .sort((a, b) => Number(marks.selected.has(a.teamId)) - Number(marks.selected.has(b.teamId)));
         updateGeometry();
         // Fit once using the actual marks (including text), then keep the frame fixed.
         if (firstRender && marks.nodes.length) {
-            const b = scene.node().getBBox();
-            const margin = 16;
-            svg.attr("viewBox", `${b.x - margin} ${b.y - margin} ${b.width + 2 * margin} ${b.height + 2 * margin}`);
+            fitView();
             firstRender = false;
         }
     }

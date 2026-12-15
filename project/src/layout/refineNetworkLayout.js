@@ -110,6 +110,31 @@ const DIRECTIONS = Array.from({ length: 8 }, (_, index) => {
 
 const METRICS = ["nodeOverlaps", "edgeOverlaps", "crossings", "nodeEdgeOverlaps"];
 
+export function compactBottomOutlier(graph, positions, scales) {
+    const { nodes, byNode } = buildChecks(graph, positions, scales);
+    if (nodes.length < 3) return positions;
+    nodes.sort((a, b) => b.y - a.y);
+    const [lowest, next] = nodes;
+    const height = lowest.y - nodes.at(-1).y;
+    if (graph.adjacencyIndex.get(lowest.id).length > 2 || lowest.y - next.y <= height / 4) {
+        return positions;
+    }
+
+    // Bring a lone peripheral node up to the lower edge of the main layout.
+    const checks = byNode.get(lowest.id);
+    const before = measure(checks);
+    const step = 2 * Math.max(...nodes.map(node => node.radius));
+    lowest.y = next.y;
+    for (const offset of [0, -1, 1, -2, 2]) {
+        lowest.x = lowest.origin.x + offset * step;
+        const score = measure(checks);
+        if (METRICS.every(key => score[key] <= before[key])) {
+            return new Map(positions).set(lowest.id, { x: lowest.x, y: lowest.y });
+        }
+    }
+    return positions;
+}
+
 function improves(score, best, before) {
     if (METRICS.some(key => score[key] > before[key])) return false;
     const firstDifference = METRICS.find(key => score[key] !== best[key]);

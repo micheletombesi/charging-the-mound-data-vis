@@ -214,8 +214,10 @@ export function createTimelineView(container, { data, domains, onPeriodChange },
         }
         model = next;
         const { temporal: period, relational } = model.state;
-        focusLabel.property("hidden", relational.type === "all");
-        otherLabel.text(relational.type === "all" ? "All episodes" : "Other episodes");
+        const focused = relational.type !== "all";
+        root.classed("timeline-focused", focused);
+        focusLabel.property("hidden", !focused);
+        otherLabel.text(focused ? "Other episodes" : "All episodes");
         let label = "";
         if (relational.type === "team") {
             label = teamRegistry.get(relational.teamId).label;

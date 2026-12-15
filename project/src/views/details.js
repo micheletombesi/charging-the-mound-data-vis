@@ -15,12 +15,12 @@ function definitionList(parent, entries, className) {
     }
 }
 
-function barRows(parent, entries, maximum, ranked = false, onSelect) {
-    const list = element(parent, "ul", undefined, ranked ? "details-bars details-ranked-bars" : "details-bars");
+function barRows(parent, entries, maximum, onSelect, rankingColumns = false, showRank = false) {
+    const list = element(parent, "ul", undefined, rankingColumns ? "details-bars details-ranked-bars" : "details-bars");
     for (const entry of entries) {
         const { label, score, rank } = entry;
         const row = element(list, "li");
-        if (ranked) element(row, "span", String(rank), "details-bar-rank");
+        if (showRank) element(row, "span", String(rank), "details-bar-rank");
         if (onSelect) {
             const button = element(row, "button", label, "details-bar-label details-select");
             button.type = "button";
@@ -34,24 +34,25 @@ function barRows(parent, entries, maximum, ranked = false, onSelect) {
     }
 }
 
-function ranking(parent, title, { ranked, compact }, maximum, { entity, count, emptyMessage, onSelect }) {
-    const section = element(parent, "section");
+function ranking(parent, title, { ranked, compact }, maximum, { entity, count, emptyMessage, onSelect, sortNote }) {
+    const showRank = sortNote === undefined;
+    const section = element(parent, "section", undefined, showRank ? "details-with-rank" : undefined);
     const header = element(section, "header", undefined, "details-ranking-title");
     element(header, "h4", title);
     if (ranked.length === 0) {
         element(section, "p", emptyMessage, "details-muted");
         return;
     }
-    element(header, "p", "Tied entries share a rank. Rank is one plus the number of entries with a higher count.", "details-muted details-ranking-note");
+    element(header, "p", sortNote ?? "Tied entries share a rank. Rank is one plus the number of entries with a higher count.", "details-muted details-ranking-note");
     const headings = element(section, "div", undefined, "details-ranking-headings");
-    element(headings, "span", "Rank");
+    if (showRank) element(headings, "span", "Rank");
     element(headings, "span", entity);
     element(headings, "span", count, "details-bar-value");
-    barRows(section, compact, maximum, true, onSelect);
+    barRows(section, compact, maximum, onSelect, true, showRank);
     if (compact.length < ranked.length) {
         const expansion = element(section, "details", undefined, "details-ranking-more");
         element(expansion, "summary", `More results (${ranked.length - compact.length})`);
-        barRows(expansion, ranked.slice(compact.length), maximum, true, onSelect);
+        barRows(expansion, ranked.slice(compact.length), maximum, onSelect, true, showRank);
     }
 }
 
@@ -123,7 +124,7 @@ export function createDetailsView(container, { data, domains, onRelationChange }
             element(section, "p", "No documented episodes in this context.", "details-muted");
             return;
         }
-        element(section, "p", "A describes charger–pitcher interaction. B describes collective involvement.", "details-muted");
+        element(section, "p", "A and B are separate intensity scores on a scale from 0 to 5. A describes charger–pitcher interaction, B describes collective involvement.", "details-muted");
         const list = element(section, "ol", undefined, "details-episodes");
         for (const event of events) {
             const item = element(list, "li");
@@ -169,9 +170,11 @@ export function createDetailsView(container, { data, domains, onRelationChange }
                 ["Other episodes", otherEpisodes], ["Teams in network", teamCount], ["Documented pairs", pairCount]
             ], "details-metrics");
             ranking(content, "Teams by weighted degree", model.teamRanking, domains.maxDegree, {
+                sortNote: "Sorted by weighted degree in descending order.",
                 onSelect: selectTeam, entity: "Team", count: "Inter-team episodes", emptyMessage: "No teams with inter-team episodes in this period."
             });
             ranking(content, "Pairs by episode count", model.relationRanking, domains.maxEdgeWeight, {
+                sortNote: "Sorted by episode count in descending order.",
                 onSelect: selectPair, entity: "Pair", count: "Episodes", emptyMessage: "No documented pairs in this period."
             });
         } else if (relational.type === "team") {

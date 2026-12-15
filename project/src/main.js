@@ -6,6 +6,53 @@ import { createDetailsView } from "./views/details.js";
 import { createNetworkView } from "./views/network.js";
 import { createTimelineView } from "./views/timeline.js";
 
+function enableTimelineResize() {
+    const dashboard = document.querySelector("#dashboard");
+    const network = document.querySelector("#network-view");
+    const timeline = document.querySelector("#timeline-view");
+    const divider = document.querySelector("#timeline-divider");
+    let drag;
+
+    function limits() {
+        const style = getComputedStyle(dashboard);
+        const min = parseFloat(style.getPropertyValue("--timeline-min-height"));
+        const networkMin = parseFloat(style.getPropertyValue("--network-min-height"));
+        return { min, max: Math.max(min, timeline.offsetHeight + network.offsetHeight - networkMin) };
+    }
+
+    function resize(height) {
+        const { min, max } = limits();
+        dashboard.style.setProperty("--timeline-height", `${Math.max(min, Math.min(height, max))}px`);
+    }
+
+    divider.addEventListener("pointerdown", event => {
+        if (event.button !== 0 || drag) return;
+        divider.setPointerCapture(event.pointerId);
+        drag = { id: event.pointerId, y: event.clientY, height: timeline.offsetHeight };
+    });
+    divider.addEventListener("pointermove", event => {
+        if (event.pointerId === drag?.id) resize(drag.height + drag.y - event.clientY);
+    });
+    divider.addEventListener("lostpointercapture", () => { drag = null; });
+
+    divider.addEventListener("keydown", event => {
+        if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+        event.preventDefault();
+        resize(timeline.offsetHeight + (event.key === "ArrowUp" ? 16 : -16));
+    });
+
+    const observer = new ResizeObserver(() => {
+        if (!divider.offsetHeight) return;
+        const { min, max } = limits();
+        divider.setAttribute("aria-valuemin", min);
+        divider.setAttribute("aria-valuemax", max);
+        divider.setAttribute("aria-valuenow", timeline.offsetHeight);
+        divider.setAttribute("aria-valuetext", `${timeline.offsetHeight} pixels`);
+    });
+    observer.observe(timeline);
+    observer.observe(network);
+}
+
 async function initializeApp() {
     const networkContainer = document.querySelector("#network-container");
     try {
@@ -39,4 +86,5 @@ async function initializeApp() {
     }
 }
 
+enableTimelineResize();
 initializeApp();

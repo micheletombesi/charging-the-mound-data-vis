@@ -369,6 +369,7 @@ La dashboard utilizza tre coordinated multiple views:
 
 - Su desktop, Network View e Timeline View condividono la colonna sinistra con la rete sopra.
 - Il Details Panel occupa la colonna destra a tutta altezza, con scorrimento interno.
+- Su desktop, il divisore tra Network e Timeline permette di scambiare spazio verticale trascinandolo o usando le frecce su e giù.
 - Sugli schermi stretti, le tre viste si impilano nell'ordine Network, Timeline e Details.
 
 L'header contiene il titolo, il contesto corrente e i controlli principali.
@@ -608,6 +609,8 @@ Consentire l'espansione della classifica completa.
 Ordinare per valore decrescente, etichetta alfabetica e identificatore come ulteriore criterio deterministico.
 
 Utilizzare competition ranking, ad esempio 1, 1, 3, 4.
+
+Nel riepilogo generale, le sezioni delle squadre e delle coppie mostrano etichette, barre e conteggi. Il sottotitolo indica il criterio di ordinamento decrescente. La classifica degli avversari mostra anche il rank.
 
 Le classifiche delle squadre nel contesto M1 utilizzano il grado pesato, non il coinvolgimento complessivo.
 
@@ -1199,6 +1202,8 @@ Il layout di riferimento usa la simulazione force-directed e una rifinitura geom
 Il controllo delle sovrapposizioni prolungate considera anche gli archi con un estremo in comune ed esclude il tratto coperto dai nodi. Conta i tratti quasi paralleli (angolo fino a circa 12°) i cui spessori si sovrappongono per almeno 12 unità SVG o per due volte la somma degli spessori, a seconda di quale soglia sia maggiore. Questo controllo è distinto da GD2, che conta gli incroci propri.
 
 Dopo la rifinitura, una rotazione rigida allinea orizzontalmente l'asse principale del layout, preservando distanze e geometria delle intersezioni.
+
+Il nodo più in basso può essere riavvicinato al resto del layout se è isolato verticalmente, ha al massimo due archi incidenti e lo spostamento non peggiora le metriche geometriche.
 
 Non introdurre automaticamente algoritmi di minimizzazione degli attraversamenti senza valutare la necessità.
 

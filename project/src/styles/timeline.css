@@ -102,6 +102,11 @@
     fill: #829caf;
 }
 
+.timeline-focused .timeline-other,
+.timeline-focused .timeline-key-other::before {
+    opacity: 0.55;
+}
+
 .timeline-brush .selection {
     fill: #b48743;
     fill-opacity: 0.18;

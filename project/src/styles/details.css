@@ -65,9 +65,13 @@
 .details-ranking-headings,
 .details-ranked-bars li {
     display: grid;
-    grid-template-columns: 2.5rem minmax(0, 1fr) minmax(2rem, 0.65fr) minmax(4.5rem, 8.5rem);
+    grid-template-columns: minmax(0, 1fr) minmax(2rem, 0.65fr) minmax(4.5rem, 8.5rem);
     align-items: center;
     gap: 8px;
+}
+
+.details-with-rank :is(.details-ranking-headings, .details-ranked-bars li) {
+    grid-template-columns: 2.5rem minmax(0, 1fr) minmax(2rem, 0.65fr) minmax(4.5rem, 8.5rem);
 }
 
 .details-ranking-headings {
@@ -79,7 +83,7 @@
 }
 
 .details-ranking-headings .details-bar-value {
-    grid-column: 4;
+    grid-column: -2 / -1;
 }
 
 .details-ranking-title h4 {
