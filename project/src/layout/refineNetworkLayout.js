@@ -1,14 +1,19 @@
+// The sign tells which side of the line from a to b the point lies on.
+// Zero means the point lies on the line.
 function orientation(a, b, point) {
     return (b.x - a.x) * (point.y - a.y) - (b.y - a.y) * (point.x - a.x);
 }
 
+// Two edges cross in their interiors if the endpoints of each edge
+// lie on opposite sides of the line through the other edge.
 function intersects({ a, b }, { a: c, b: d }) {
     return orientation(a, b, c) * orientation(a, b, d) < 0 &&
         orientation(c, d, a) * orientation(c, d, b) < 0;
 }
 
-// Measure shared stroke length outside the endpoint circles. A shallow crossing
-// counts only when the two strokes remain in contact along a visible run.
+// Estimate how far two nearly parallel edges overlap, accounting for their widths.
+// Skip the parts hidden by the endpoint circles to measure where the strokes
+// can look like a single line.
 function sharedStrokeLength({ a, b, halfWidth }, { a: c, b: d, halfWidth: otherHalfWidth }) {
     const dx = b.x - a.x, dy = b.y - a.y;
     const ex = d.x - c.x, ey = d.y - c.y;
@@ -37,6 +42,9 @@ function sharedStrokeLength({ a, b, halfWidth }, { a: c, b: d, halfWidth: otherH
     return Math.max(0, right - left);
 }
 
+// Return the squared distance from a node's center to the closest point on the edge.
+// Use the nearest endpoint if the projection falls outside the segment.
+// This distance helps determine whether the edge passes over the node.
 function pointSegmentDistanceSquared(point, { a, b }) {
     const dx = b.x - a.x, dy = b.y - a.y;
     const lengthSquared = dx * dx + dy * dy;
@@ -45,6 +53,9 @@ function pointSegmentDistanceSquared(point, { a, b }) {
     return (point.x - a.x - t * dx) ** 2 + (point.y - a.y - t * dy) ** 2;
 }
 
+// Prepare checks for pairs of nodes, pairs of edges, and nodes against edges
+// they do not belong to. Group the checks by node so a move only rechecks
+// the geometry it can affect.
 function buildChecks(graph, positions, { radius, thickness }) {
     const nodes = graph.nodes.map(node => {
         const origin = positions.get(node.teamId);
@@ -57,7 +68,7 @@ function buildChecks(graph, positions, { radius, thickness }) {
     const all = { nodePairs: [], edgePairs: [], nodeEdges: [] };
     const byNode = new Map(nodes.map(node => [node.id, { nodePairs: [], edgePairs: [], nodeEdges: [] }]));
 
-    // A move can only change checks involving that node or one of its incident edges.
+    // Record each check in the full list and in the lists of all involved nodes.
     function add(category, check, involved) {
         all[category].push(check);
         for (const node of involved) byNode.get(node.id)[category].push(check);
@@ -83,6 +94,8 @@ function buildChecks(graph, positions, { radius, thickness }) {
     return { nodes, all, byNode };
 }
 
+// Count overlapping nodes, edge crossings, edges that overlap along a stretch,
+// and edges that pass over nodes they do not connect to.
 function measure({ nodePairs, edgePairs, nodeEdges }) {
     let nodeOverlaps = 0, crossings = 0, nodeEdgeOverlaps = 0, edgeOverlaps = 0;
     for (const { a, b, clearanceSquared } of nodePairs) {
@@ -99,6 +112,8 @@ function measure({ nodePairs, edgePairs, nodeEdges }) {
     return { nodeOverlaps, crossings, nodeEdgeOverlaps, edgeOverlaps };
 }
 
+// Return all four counts for the entire graph, so layouts can be compared
+// before and after refinement.
 export function measureNetworkGeometry(graph, positions, scales) {
     return measure(buildChecks(graph, positions, scales).all);
 }
