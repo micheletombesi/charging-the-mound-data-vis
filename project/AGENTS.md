@@ -708,7 +708,6 @@ Non utilizzare il Pair Index per episodi con una sola squadra conosciuta o con d
 
 Implementato in D1.
 
-- Validazione del dataset.
 - Costruzione del Team Registry.
 - Aggiunta degli attributi computazionali runtime.
 - Ordinamento cronologico.
@@ -853,16 +852,6 @@ new URL(
 ```
 
 Carica il dataset mediante `globalThis.d3.json()`.
-
-### `src/data/validation.js`
-
-Esporta `validateDataset(dataset)`.
-
-Verifica schema, identificatori, date, riferimenti, punteggi, URL e correzioni.
-
-Distingue errori bloccanti e warning.
-
-Non elimina o modifica silenziosamente i record.
 
 ### `src/data/indexes.js`
 
@@ -1370,7 +1359,6 @@ project/
 ├── src/
 │   ├── data/
 │   │   ├── loader.js
-│   │   ├── validation.js
 │   │   └── indexes.js
 │   ├── analysis/
 │   │   ├── temporal.js
@@ -1496,7 +1484,6 @@ Completato e verificato tramite Go Live.
 File implementati:
 
 - `src/data/loader.js`
-- `src/data/validation.js`
 - `src/data/indexes.js`
 
 Pacchetto definitivo fornito:
@@ -1521,8 +1508,6 @@ Risultati verificati:
 Il numero di riferimenti del Team Index è:
 
 265 × 2 + 2 × 1 = 532.
-
-La validazione è stata completata senza errori né warning per il dataset definitivo.
 
 Gli indici sono stati costruiti e verificati correttamente.
 
@@ -1807,8 +1792,6 @@ L'inizializzazione attuale segue concettualmente questa pipeline:
 
 ```
 const dataset = await loadDataset();
-
-const { warnings } = validateDataset(dataset);
 
 const data = buildIndexes(dataset);
 

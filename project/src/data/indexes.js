@@ -1,4 +1,4 @@
-// A0 — Build static indexes from a validated dataset.
+// A0 — Build static indexes from the preprocessed dataset.
 export function canonicalPair(a, b) {
     if (typeof a !== "string" || typeof b !== "string" || a === b) {
         throw new Error("A pair requires two distinct team IDs.");

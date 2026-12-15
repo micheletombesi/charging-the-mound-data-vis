@@ -1,6 +1,5 @@
 import { buildIndexes } from "./data/indexes.js";
 import { loadDataset } from "./data/loader.js";
-import { validateDataset } from "./data/validation.js";
 import { createAnalysisStore } from "./state/store.js";
 import { createDetailsView } from "./views/details.js";
 import { createNetworkView } from "./views/network.js";
@@ -59,9 +58,6 @@ async function initializeApp() {
         if (!globalThis.d3) throw new Error("D3.js could not be loaded.");
 
         const dataset = await loadDataset();
-        const { warnings } = validateDataset(dataset);
-        warnings.forEach(message => console.warn(message));
-
         const data = buildIndexes(dataset);
         const store = createAnalysisStore(data);
         const { domains } = store;
