@@ -1,67 +1,86 @@
-import { createAnalysis, updateAnalysis } from "./analysis/analysisModel.js";
+import { buildIndexes } from "./data/indexes.js";
 import { loadDataset } from "./data/loader.js";
-import { validateDataset } from "./data/validation.js";
-import { buildIndexes, canonicalPair } from "./data/indexes.js";
+import { createAnalysisStore } from "./state/store.js";
+import { createDetailsView } from "./views/details.js";
+import { createNetworkView } from "./views/network.js";
+import { createTimelineView } from "./views/timeline.js";
+
+function enableTimelineResize() {
+    const dashboard = document.querySelector("#dashboard");
+    const network = document.querySelector("#network-view");
+    const timeline = document.querySelector("#timeline-view");
+    const divider = document.querySelector("#timeline-divider");
+    let drag;
+
+    function limits() {
+        const style = getComputedStyle(dashboard);
+        const min = parseFloat(style.getPropertyValue("--timeline-min-height"));
+        const networkMin = parseFloat(style.getPropertyValue("--network-min-height"));
+        return { min, max: Math.max(min, timeline.offsetHeight + network.offsetHeight - networkMin) };
+    }
+
+    function resize(height) {
+        const { min, max } = limits();
+        dashboard.style.setProperty("--timeline-height", `${Math.max(min, Math.min(height, max))}px`);
+    }
+
+    divider.addEventListener("pointerdown", event => {
+        if (event.button !== 0 || drag) return;
+        divider.setPointerCapture(event.pointerId);
+        drag = { id: event.pointerId, y: event.clientY, height: timeline.offsetHeight };
+    });
+    divider.addEventListener("pointermove", event => {
+        if (event.pointerId === drag?.id) resize(drag.height + drag.y - event.clientY);
+    });
+    divider.addEventListener("lostpointercapture", () => { drag = null; });
+
+    divider.addEventListener("keydown", event => {
+        if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+        event.preventDefault();
+        resize(timeline.offsetHeight + (event.key === "ArrowUp" ? 16 : -16));
+    });
+
+    const observer = new ResizeObserver(() => {
+        if (!divider.offsetHeight) return;
+        const { min, max } = limits();
+        divider.setAttribute("aria-valuemin", min);
+        divider.setAttribute("aria-valuemax", max);
+        divider.setAttribute("aria-valuenow", timeline.offsetHeight);
+        divider.setAttribute("aria-valuetext", `${timeline.offsetHeight} pixels`);
+    });
+    observer.observe(timeline);
+    observer.observe(network);
+}
 
 async function initializeApp() {
+    const networkContainer = document.querySelector("#network-container");
     try {
-        const d3 = globalThis.d3;
-        if (!d3) throw new Error("D3.js could not be loaded.");
+        if (!globalThis.d3) throw new Error("D3.js could not be loaded.");
 
         const dataset = await loadDataset();
-        const { warnings } = validateDataset(dataset);
-        warnings.forEach(message => console.warn(message));
-
         const data = buildIndexes(dataset);
-        const sumLengths = groups => [...groups].reduce((s, g) => s + g.length, 0);
-        const interTeam = data.events.filter(e => e.isInterTeam).length;
-        const expectedTeamRefs = data.events.reduce((s, e) =>
-            s + new Set([e.chargerTeamId, e.pitcherTeamId].filter(id => id !== null)).size, 0);
-
-        const checks = {
-            "Year index": sumLengths(data.yearIndex) === data.events.length,
-            "Global distribution": data.globalDistribution.reduce((a, b) => a + b, 0) === data.events.length,
-            "Team index": sumLengths(data.teamIndex.values()) === expectedTeamRefs,
-            "Pair index": sumLengths(data.pairIndex.values()) === interTeam,
-            "Canonical pair": canonicalPair("indians", "tigers") === canonicalPair("tigers", "indians")
-        };
-        console.table(checks);
-        if (!Object.values(checks).every(Boolean)) throw new Error("Index consistency check failed.");
-
-        console.table({
-            events: data.events.length,
-            interTeam,
-            otherEvents: data.events.length - interTeam,
-            teams: data.teamRegistry.size,
-            pairs: data.pairIndex.size,
-            minYear: data.minYear,
-            maxYear: data.maxYear,
-            annualGroups: data.Y,
-            yearReferences: sumLengths(data.yearIndex),
-            teamReferences: sumLengths(data.teamIndex.values()),
-            pairReferences: sumLengths(data.pairIndex.values())
+        const store = createAnalysisStore(data);
+        const { domains } = store;
+        const timeline = createTimelineView(document.querySelector("#timeline-container"), {
+            data,
+            domains,
+            onPeriodChange: store.setPeriod
         });
-        console.log("Data Layer:", data);
-        console.log("Data Layer initialized successfully.");
+        const details = createDetailsView(document.querySelector("#details-container"), {
+            data, domains, onRelationChange: store.setRelation
+        });
+        const network = createNetworkView(networkContainer, { data, domains, overview: store.overview, store });
 
-        const { overview, domains } = createAnalysis(data);
-        const example = updateAnalysis(data, {
-            temporal: {startYear: data.minYear, endYear: data.maxYear},
-            relational: {type: "pair", teamA: "indians", teamB: "tigers"}
-        }, overview);
-        console.log("Analysis model:", overview);
-        console.table(domains);
-        console.table(overview.teamRanking.compact);
-        console.table(example.roleDistribution);
-        console.log("Analysis Layer initialized successfully.");
-        // Temporary diagnostics until the actual views are implemented.
-        d3.select("#network-container").text(`${overview.graph.nodes.length} teams · ${overview.graph.edges.length} documented pairs`);
-        d3.select("#timeline-container").text(`${data.minYear}–${data.maxYear} · ${data.Y} annual groups`);
-        d3.select("#details-container").text(`${overview.summary.total} documented episodes · ${overview.summary.interTeam} inter-team`);
+        store.subscribe(model => {
+            timeline.render(model);
+            details.render(model);
+            network.render(model);
+        });
     } catch (error) {
         console.error("Initialization failed:", error);
-        document.querySelector("#network-container").textContent = `Initialization failed: ${error.message}`;
+        networkContainer.textContent = `Initialization failed: ${error.message}`;
     }
 }
 
+enableTimelineResize();
 initializeApp();

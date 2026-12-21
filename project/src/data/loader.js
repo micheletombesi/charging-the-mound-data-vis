@@ -1,4 +1,4 @@
-const DATASET_URL = new URL("../../public/data/events_1.json", import.meta.url);
+const DATASET_URL = new URL("../../public/data/events_1_simple.json", import.meta.url);
 export async function loadDataset() {
     try {
         const dataset = await globalThis.d3.json(DATASET_URL.href);
