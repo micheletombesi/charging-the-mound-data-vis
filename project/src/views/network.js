@@ -80,29 +80,32 @@ export function networkMarks(model, teams) {
     };
 }
 
+// Richiamata dal main.js quando lo store pubblica un nuovo modello
 export function createNetworkView(container, { data, domains, overview, store }, d3 = globalThis.d3) {
+    // Qui calcola il layout sull'intero archivio, lo rifinisce e lo ruota
     const teams = data.teamRegistry;
     const scales = networkScales(domains);
     const { radius, thickness } = scales;
     const initial = referenceLayout(overview.graph, teams, radius, d3);
     const horizontal = orientNetworkHorizontally(
         refineNetworkLayout(overview.graph, initial, scales, MAX_LAYOUT_DISPLACEMENT));
-    const original = compactBottomOutlier(overview.graph, horizontal, scales);
+    const original = compactBottomOutlier(overview.graph, horizontal, scales);  // conserva le coordinate di riferimento per il ResetLayout
     // Replace whole coordinate objects on drag: a shallow Map copy is enough.
-    let positions = new Map(original);
+    let positions = new Map(original);  // contiene le coordinate correnti
     let firstRender = true;
     const r = n => n.ghost ? 7 : radius(n.weightedDegree);
     const root = d3.select(container).classed("network-root", true);
     const toolbar = root.append("div").attr("class", "network-toolbar");
     const status = toolbar.append("span").attr("role", "status");
     const button = (label, action) => toolbar.append("button").attr("type", "button").text(label).on("click", action);
+    // crea barra dei comandi
     button("Reset layout", () => { positions = new Map(original); updateGeometry(); });
     button("Fit view", fitView);
 
     let activeGraph = overview.graph;
     let focusedTeamId = "";
     const roster = [...teams.values()].sort((a, b) => a.label.localeCompare(b.label, "en"));
-    function teamSelect(parent, label, placeholder = false) {
+    function teamSelect(parent, label, placeholder = false) {   // prepara menu delle squadre riusato da Find Team e Find Relation
         const select = parent.append("label").text(label).append("select");
         if (placeholder) select.append("option").attr("value", "").text("Choose a team");
         select.selectAll("option.team-option").data(roster, t => t.teamId)
@@ -167,6 +170,7 @@ export function createNetworkView(container, { data, domains, overview, store },
     const coords = [...original.values()];
     const [left, right] = d3.extent(coords, p => p.x);
     const [top, bottom] = d3.extent(coords, p => p.y);
+    // Crea l'area di disegno con tre gruppi SVG per archi, nodi ed etichette
     const svg = root.append("svg").attr("class", "network-svg")
         .attr("viewBox", `${left - 55} ${top - 35} ${right - left + 110} ${bottom - top + 90}`)
         .attr("preserveAspectRatio", "xMidYMid meet")
@@ -174,11 +178,13 @@ export function createNetworkView(container, { data, domains, overview, store },
     const scene = svg.append("g");
     const edges = scene.append("g"), nodes = scene.append("g");
     const labels = scene.append("g").attr("pointer-events", "none");
+    // gestione dello zoom cliccando su sfondo...
     const zoom = d3.zoom().scaleExtent([0.3, 8]).on("zoom", e => scene.attr("transform", e.transform));
     svg.call(zoom).on("dblclick.zoom", null)
         .on("click.clear-focus", event => {
             if (!event.defaultPrevented && event.target === svg.node()) store.clearFocus();
         });
+    // crea tooltip, legenda e pulsante Reset focus and period
     const tooltip = root.append("div").attr("class", "chart-tooltip")
         .attr("role", "tooltip").property("hidden", true);
     const footer = root.append("div").attr("class", "network-footer");
@@ -188,7 +194,7 @@ export function createNetworkView(container, { data, domains, overview, store },
     const reset = footer.append("button").attr("type", "button").text("Reset focus and period")
         .attr("title", "Restore the full timeline and clear the team or pair selection")
         .on("click", store.reset);
-
+    // inizia il blocco delle funzioni di supporto
     function showTooltip(event, text) {
         tooltip.text(text).property("hidden", false);
         const bounds = container.getBoundingClientRect();
@@ -235,12 +241,14 @@ export function createNetworkView(container, { data, domains, overview, store },
             store.setRelation(relation);
         }
     }
+    // fine blocco di azioni di supporto
 
+    // Inizia blocco per aggiornare vista
     function render(model) {
         hideTooltip();
         const { graph, state: { temporal: T, relational: R } } = model;
         activeGraph = graph;
-        focusedTeamId = R.type === "team" ? R.teamId : "";
+        focusedTeamId = R.type === "team" ? R.teamId : "";  // selezioni correnti
         if (teamDialog.property("open")) updateTeamSearch();
         const marks = networkMarks(model, teams);
         const focused = R.type !== "all";
@@ -252,7 +260,7 @@ export function createNetworkView(container, { data, domains, overview, store },
         const networkMessage = teamAbsenceMessage(focusedTeamId) ||
             (graph.edges.length === 0 ? "No inter-team episodes in this period." : "");
         message.text(networkMessage).property("hidden", !networkMessage);
-
+        // Aggiorna gli archi
         // The transparent line makes even a thin edge easy to select.
         const links = edges.selectAll("g.edge").data(graph.edges, e => e.pairKey).join(enter => {
             const g = enter.append("g").attr("class", "edge").attr("role", "button").attr("tabindex", 0);
@@ -269,7 +277,7 @@ export function createNetworkView(container, { data, domains, overview, store },
             .attr("stroke-width", e => thickness(e.weight));
         links.select(".hit-edge").attr("stroke-width", e => Math.max(10, thickness(e.weight)));
         links.sort((a, b) => Number(marks.edgeActive(a)) - Number(marks.edgeActive(b)));
-
+        // Aggiorna i nodi (SVG element ad ogni squadra)
         const circles = nodes.selectAll("g.team").data(marks.nodes, n => n.teamId).join(enter => {
             const g = enter.append("g").attr("class", "team").attr("role", "button").attr("tabindex", 0);
             g.append("circle").attr("class", "hit-node");
@@ -302,9 +310,9 @@ export function createNetworkView(container, { data, domains, overview, store },
             .attr("opacity", n => marks.nodeActive(n) ? 1 : 0.25)
             .attr("font-weight", n => marks.selected.has(n.teamId) ? 700 : 600).text(n => n.label)
             .sort((a, b) => Number(marks.selected.has(a.teamId)) - Number(marks.selected.has(b.teamId)));
-        updateGeometry();
+        updateGeometry();   // Aggiorna le etichette e posiziona gli elementi
         // Fit once using the actual marks (including text), then keep the frame fixed.
-        if (firstRender && marks.nodes.length) {
+        if (firstRender && marks.nodes.length) {    // Al primo disegno adatta anche l'inquadratura
             fitView();
             firstRender = false;
         }

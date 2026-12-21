@@ -53,9 +53,8 @@ function pointSegmentDistanceSquared(point, { a, b }) {
     return (point.x - a.x - t * dx) ** 2 + (point.y - a.y - t * dy) ** 2;
 }
 
-// Prepare checks for pairs of nodes, pairs of edges, and nodes against edges
-// they do not belong to. Group the checks by node so a move only rechecks
-// the geometry it can affect.
+// Prepara l'elenco dei controlli geometrici che serviranno durante la rifinitura del grafo.
+// Prepara controlli: arco-nodo, nodo-nodo, arco-arco
 function buildChecks(graph, positions, { radius, thickness }) {
     const nodes = graph.nodes.map(node => {
         const origin = positions.get(node.teamId);
@@ -65,8 +64,8 @@ function buildChecks(graph, positions, { radius, thickness }) {
     const edges = graph.edges.map(edge => ({
         a: byId.get(edge.source), b: byId.get(edge.target), halfWidth: thickness(edge.weight) / 2
     }));
-    const all = { nodePairs: [], edgePairs: [], nodeEdges: [] };
-    const byNode = new Map(nodes.map(node => [node.id, { nodePairs: [], edgePairs: [], nodeEdges: [] }]));
+    const all = { nodePairs: [], edgePairs: [], nodeEdges: [] };    // lista che contiene i controlli
+    const byNode = new Map(nodes.map(node => [node.id, { nodePairs: [], edgePairs: [], nodeEdges: [] }]));  // li ragguppa per nodi
 
     // Record each check in the full list and in the lists of all involved nodes.
     function add(category, check, involved) {
@@ -125,6 +124,7 @@ const DIRECTIONS = Array.from({ length: 8 }, (_, index) => {
 
 const METRICS = ["nodeOverlaps", "edgeOverlaps", "crossings", "nodeEdgeOverlaps"];
 
+// Riavvicina un nodo che si trova molto più in basso degli altri. (Scelta empirica sul dataset)
 export function compactBottomOutlier(graph, positions, scales) {
     const { nodes, byNode } = buildChecks(graph, positions, scales);
     if (nodes.length < 3) return positions;
@@ -156,6 +156,7 @@ function improves(score, best, before) {
     return firstDifference !== undefined && score[firstDifference] < best[firstDifference];
 }
 
+// Euristica per migliorare la configurazione senza aumentare incroci, sovrapposizioni nodo-arco, nodo-nodo e arco-arco
 export function refineNetworkLayout(graph, positions, scales, maxDisplacement = 120) {
     const { nodes, byNode } = buildChecks(graph, positions, scales);
     const maxDistanceSquared = maxDisplacement ** 2;
@@ -165,10 +166,10 @@ export function refineNetworkLayout(graph, positions, scales, maxDisplacement = 
             let moved = false;
             for (const node of nodes) {
                 const checks = byNode.get(node.id);
-                const before = measure(checks);
+                const before = measure(checks); // a measure() passata la lista di controlli creata per quel nodo (byNode) -> non ricalcolarsi tutto
                 const { x, y } = node;
                 let best = before, bestX = x, bestY = y;
-                for (const [dx, dy] of DIRECTIONS) {
+                for (const [dx, dy] of DIRECTIONS) {    // valuta spostamento per 8 direzioni
                     const nextX = x + step * dx, nextY = y + step * dy;
                     if ((nextX - node.origin.x) ** 2 + (nextY - node.origin.y) ** 2 > maxDistanceSquared) continue;
                     node.x = nextX;
@@ -187,7 +188,7 @@ export function refineNetworkLayout(graph, positions, scales, maxDisplacement = 
             if (!moved) break;
         }
     }
-    const refined = new Map(positions);
+    const refined = new Map(positions); // dopo aver provato spostamenti dei nodi, restituisce una mappa con le coordinate aggiornate
     for (const { id, x, y } of nodes) refined.set(id, { x, y });
     return refined;
 }

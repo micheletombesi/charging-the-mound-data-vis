@@ -8,10 +8,10 @@ import json
 import re #per le regular expressions (trovare URL nel testo)
 from hashlib import sha256#ELIMINARE
 from pathlib import Path
-from urllib.parse import urlsplit#divide URL in componenti
-from openpyxl import load_workbook#per aprire file e collegamenti ipertestuali
+from urllib.parse import urlsplit #divide URL in componenti
+from openpyxl import load_workbook #per aprire file e collegamenti ipertestuali
 
-SHEET = "Mound-chargings"#usiamo solo questo foglio
+SHEET = "Mound-chargings" #usiamo solo questo foglio
 URL_PATTERN = re.compile(r"https?://[^\s<>\"']+", re.IGNORECASE)
 
 
@@ -19,7 +19,7 @@ def clean_text(value):
     return (value or "").strip() or None #elimina spazi superflui prima o dopo le parole
 
 
-def hyperlink(cell):#verifica se la cella ha un hyperlink o meno
+def hyperlink(cell): #verifica se la cella ha un hyperlink o meno
     return cell.hyperlink.target if cell.hyperlink else None
 
 
@@ -35,7 +35,7 @@ def web_url(value):
 
 def notes_sources(notes, link):
     # Deduplicate URLs while retaining their origins and order.
-    #due fonti distinte: notes e link(collegamento ipertestuale che gestisce in modo distinto in un dizionario: sources)
+    # due fonti distinte: notes e link(collegamento ipertestuale che gestisce in modo distinto in un dizionario: sources)
     sources = {}
     for url in URL_PATTERN.findall(notes or ""):
         url = url.rstrip(".,;!?")
@@ -49,16 +49,16 @@ def notes_sources(notes, link):
     return [{"url": url, "origins": origins} for url, origins in sources.items()]#da dizionario a lista tramite list comprehension
 
 
-def team_id(label):#crea id a partire dal nome della squadra
+def team_id(label): #crea id a partire dal nome della squadra
     if label is None or label.lower() in {"n/a", "umpire"}:
         return None
-    return label.lower().replace(" ", "-")#sostituisce spazi con trattini
+    return label.lower().replace(" ", "-") #sostituisce spazi con trattini
 
 
 def preprocess(path):
     # 1. Data extraction: the data has a known structure.
     workbook = load_workbook(path, data_only=True)
-    events, teams = [], {}#lista eventi, dizionario team(almeno usiamo id squadre come chiave e non ripetiamo)
+    events, teams = [], {} #lista eventi, dizionario team(almeno usiamo id squadre come chiave e non ripetiamo)
     try:
         for row, cells in enumerate(workbook[SHEET].iter_rows(min_row=2, max_col=9), 2):#workbook contiene tutti i fogli di lavoro, scelgo SHEET
             if all(cell.value is None for cell in cells):
@@ -66,13 +66,13 @@ def preprocess(path):
             url, date, charger, pitcher, c_team, p_team, notes, a, b = cells#variabili
 
             # 2. Data cleaning: normalize text, dates, teams and missing values.
-            event_date = date.value.date().isoformat()#converte in formato ISO(puo' essere salvato direttamente in JSON)
+            event_date = date.value.date().isoformat() #converte in formato ISO(puo' essere salvato direttamente in JSON)
             charger_name = clean_text(charger.value)
             pitcher_name = clean_text(pitcher.value)
             charger_team = clean_text(c_team.value)
             pitcher_team = clean_text(p_team.value)
             note_text = clean_text(notes.value)
-            charger_id = team_id(charger_team)#team id ripesca identificativo squadre
+            charger_id = team_id(charger_team) #team id ripesca identificativo squadre
             pitcher_id = team_id(pitcher_team)
             #abbiamo sia nome normalizzato (identificativo), senza spazi e tutto in minuscolo,(restituito da team_id) sia il nome originale charger_team
             # Non-player chargers are retained, but do not become team nodes (decidiamo di lasciare episodi con parti mancanti)
@@ -95,7 +95,7 @@ def preprocess(path):
                 "date": event_date,
                 "chargerName": charger_name,
                 "chargerRole": role,
-                "chargerTeamId": charger_id,#gli di delle squadre permettono di collegare gli episodi alle squadre
+                "chargerTeamId": charger_id,#gli id delle squadre permettono di collegare gli episodi alle squadre
                 "pitcherName": pitcher_name,
                 "pitcherTeamId": pitcher_id,
                 "notes": note_text,

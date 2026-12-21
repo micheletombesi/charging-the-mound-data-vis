@@ -1,10 +1,11 @@
+// Trasforma gli estremi del trascinamento in due anni interi
 export function getBrushedPeriod(leftYear, rightYear, minYear, maxYear) {
     // The right edge is exclusive. Account for floating-point error at year boundaries.
     const startYear = Math.max(minYear, Math.min(maxYear, Math.floor(leftYear + 1e-9)));
     const endYear = Math.max(startYear, Math.min(maxYear, Math.ceil(rightYear - 1e-9) - 1));
     return { startYear, endYear };
 }
-
+// Prepara i dati di ogni barra prendendo i conteggi già calcolati
 export function getAnnualSegments(data, model) {
     const focused = model.state.relational.type !== "all";
     return data.globalDistribution.map((total, index) => ({
@@ -14,7 +15,7 @@ export function getAnnualSegments(data, model) {
         other: focused ? model.otherDistribution[index] : total
     }));
 }
-
+// Prepara le scale i campi Start Year e End year, la legenda e gli SVG
 export function createTimelineView(container, { data, domains, onPeriodChange }, d3 = globalThis.d3) {
     const { minYear, maxYear, teamRegistry } = data;
     const fullPeriod = { startYear: minYear, endYear: maxYear };
@@ -29,7 +30,7 @@ export function createTimelineView(container, { data, domains, onPeriodChange },
     const startInput = addYearInput("Start year");
     const endInput = addYearInput("End year");
     form.append("button").attr("type", "submit").text("Apply");
-    const clear = form.append("button").attr("type", "button").text("Clear period")
+    const clear = form.append("button").attr("type", "button").text("Clear period") // torni all'intero archivio
         .on("click", () => {
             syncPeriodControls(fullPeriod);
             onPeriodChange(fullPeriod);
@@ -101,7 +102,7 @@ export function createTimelineView(container, { data, domains, onPeriodChange },
     function periodFromSelection([left, right]) {
         return getBrushedPeriod(x.invert(left), x.invert(right), minYear, maxYear);
     }
-
+    // Gestisce il riquadro trascinabile. Durante il gesto mostra un'anteprima degli anni
     const brush = d3.brushX().handleSize(8)
         .on("start", event => {
             if (!event.sourceEvent) return;
@@ -141,13 +142,13 @@ export function createTimelineView(container, { data, domains, onPeriodChange },
             resize();
             syncBrush();
         });
-
+    // Posiziona il riquadro a oartire dal periodo salvato nello store
     function syncBrush() {
         const period = model.state.temporal;
         const selection = isFullPeriod(period) ? null : [x(period.startYear), x(period.endYear + 1)];
         brushLayer.call(brush.move, selection);
     }
-
+    // Disegna due rettangoli per anno (focus su una squadra/link)
     function drawBars() {
         const barWidth = width / segments.length;
         const annualBars = bars.selectAll("g").data(segments, segment => segment.year).join(enter => {
@@ -162,7 +163,7 @@ export function createTimelineView(container, { data, domains, onPeriodChange },
         annualBars.select(".timeline-other").attr("y", segment => y(segment.total))
             .attr("height", segment => y(segment.contextual) - y(segment.total));
     }
-
+    // Rimisura lo spazio disponibile e aggiorna barre, assi e area selezionabile
     function resize() {
         const bounds = svg.node().getBoundingClientRect();
         const nextWidth = Math.max(0, bounds.width - margin.left - margin.right);
@@ -206,7 +207,7 @@ export function createTimelineView(container, { data, domains, onPeriodChange },
         const top = Math.max(0, event.clientY - bounds.top - tooltip.node().offsetHeight - 8);
         tooltip.style("left", `${left}px`).style("top", `${top}px`);
     }).on("pointerleave.tooltip", clearHover);
-
+    // Riceve il nuovo modello. Sincronizza legenda, campi degli anni e riquadro del periodo. Ridisegna le barre
     function render(next) {
         const distributionChanged = next.relationalDistribution !== model?.relationalDistribution;
         if (distributionChanged) {

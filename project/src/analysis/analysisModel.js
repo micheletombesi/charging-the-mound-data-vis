@@ -23,7 +23,7 @@ function normalizeState(data, state) {
     return {temporal: {startYear, endYear}, relational};
 }
 // Previous snapshot must belong to the same static data model.
-export function updateAnalysis(data, state, previous = null) {
+export function updateAnalysis(data, state, previous = null) {  // usa le selezioni per aggiornare il modello
     const next = normalizeState(data, state);
     const T = next.temporal, R = next.relational;
     const temporalChanged = !previous || T.startYear !== previous.state.temporal.startYear || T.endYear !== previous.state.temporal.endYear;
@@ -61,7 +61,7 @@ export function updateAnalysis(data, state, previous = null) {
 }
 // Domains are computed once from the complete archive.
 export function createAnalysis(data) {
-    const overview = updateAnalysis(data, initialState(data));
+    const overview = updateAnalysis(data, initialState(data));  // stato iniziale è overview totale
     const domains = {maxDegree: Math.max(0, ...overview.graph.nodes.map(n => n.weightedDegree)),
         maxEdgeWeight: Math.max(0, ...overview.graph.edges.map(e => e.weight)),
         maxAnnualCount: Math.max(0, ...data.globalDistribution)};

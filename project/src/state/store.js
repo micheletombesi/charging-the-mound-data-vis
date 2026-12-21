@@ -1,6 +1,6 @@
 import { createAnalysis, updateAnalysis, initialState } from "../analysis/analysisModel.js";
 
-export function createAnalysisStore(data) {
+export function createAnalysisStore(data) { // crea il modello iniziale
     const { overview, domains } = createAnalysis(data);
     let current = overview;
     const listeners = new Set();
@@ -16,11 +16,11 @@ export function createAnalysisStore(data) {
     return {
         domains,
         overview,
-        setPeriod(temporal) { update({ temporal }); },
-        setRelation(relational) { update({ relational }); },
+        setPeriod(temporal) { update({ temporal }); },  // cambia il periodo
+        setRelation(relational) { update({ relational }); },    // cambia il focus
         clearFocus() { update({ relational: { type: "all" } }); },
-        reset() { update(initialState(data)); },
-        subscribe(listener) {
+        reset() { update(initialState(data)); },    // ripristina l'intero archivio senza focus
+        subscribe(listener) {   // consegna il modello corrente alle tre viste
             listener(current);
             listeners.add(listener);
             return () => listeners.delete(listener);

@@ -1,3 +1,4 @@
+// due funzioni di base per creare elementi HTML
 function element(parent, tag, text, className) {
     const node = parent.ownerDocument.createElement(tag);
     if (text !== undefined) node.textContent = text;
@@ -6,7 +7,7 @@ function element(parent, tag, text, className) {
     return node;
 }
 
-function definitionList(parent, entries, className) {
+function definitionList(parent, entries, className) {   // costruisce i riepiloghi con coppia etichetta-valore (es. Distinct opp. e relativo conteggio)
     const list = element(parent, "dl", undefined, className);
     for (const [label, value] of entries) {
         const row = element(list, "div");
@@ -14,7 +15,7 @@ function definitionList(parent, entries, className) {
         element(row, "dd", String(value));
     }
 }
-
+// Disegna una barra orizzontale per ogni voce e mostra conteggio esatto
 function barRows(parent, entries, maximum, onSelect, rankingColumns = false, showRank = false) {
     const list = element(parent, "ul", undefined, rankingColumns ? "details-bars details-ranked-bars" : "details-bars");
     for (const entry of entries) {
@@ -29,11 +30,12 @@ function barRows(parent, entries, maximum, onSelect, rankingColumns = false, sho
         const track = element(row, "span", undefined, "details-bar-track");
         track.setAttribute("aria-hidden", "true");
         const fill = element(track, "span");
-        fill.style.width = `${maximum > 0 ? 100 * score / maximum : 0}%`;
+        fill.style.width = `${maximum > 0 ? 100 * score / maximum : 0}%`;   // larghezza
         element(row, "span", String(score), "details-bar-value");
     }
 }
 
+// Riceve dal modello la classifica completa e le voci da mostrare subito
 function ranking(parent, title, { ranked, compact }, maximum, { entity, count, emptyMessage, onSelect, sortNote }) {
     const showRank = sortNote === undefined;
     const section = element(parent, "section", undefined, showRank ? "details-with-rank" : undefined);
@@ -58,6 +60,7 @@ function ranking(parent, title, { ranked, compact }, maximum, { entity, count, e
 
 const ARTICLE_HOSTS = new Set(["newspapers.com", "nytimes.com", "sabr.org", "dangoodstuff.com"]);
 
+// Prende la fonte principale e quelle aggiuntive, verifica che i link usino HTTP o HTTPS e li mostra nell’ordine articoli → video YouTube → altre fonti.
 function renderSources(list, { primaryUrl, additionalSources }) {
     const articles = [];
     const videos = [];
@@ -100,7 +103,7 @@ function renderSources(list, { primaryUrl, additionalSources }) {
     }
     if (!list.childElementCount) element(list, "li", "No source links recorded.");
 }
-
+// Collega il pannelo al resto dell'app
 export function createDetailsView(container, { data, domains, onRelationChange }) {
     const { minYear, maxYear, teamRegistry } = data;
     const selectTeam = entry => onRelationChange?.({ type: "team", teamId: entry.teamId });
@@ -108,7 +111,7 @@ export function createDetailsView(container, { data, domains, onRelationChange }
         const [teamA, teamB] = JSON.parse(entry.pairKey);
         onRelationChange?.({ type: "pair", teamA, teamB });
     };
-    const teamLabel = id => teamRegistry.get(id)?.label ?? "No team recorded";
+    const teamLabel = id => teamRegistry.get(id)?.label ?? "No team recorded";  // converte un ID nel nome leggibile
 
     function episodeParticipant(summary, label, name, teamId, sourceRole) {
         const participant = element(summary, "span", undefined, "details-episode-participant");
@@ -116,7 +119,7 @@ export function createDetailsView(container, { data, domains, onRelationChange }
         const affiliation = [teamLabel(teamId), sourceRole].filter(Boolean).join(" · ");
         element(participant, "span", ` ${name} (${affiliation})`);
     }
-
+// Crea una voce espandibile per ciascun episodio pertinente al periodo e al focus.
     function renderEpisodes(parent, events) {
         const section = element(parent, "section");
         element(section, "h4", `Documented episodes (${events.length})`);
@@ -148,7 +151,7 @@ export function createDetailsView(container, { data, domains, onRelationChange }
             renderSources(sources, event);
         }
     }
-
+// legge il periodo e il focus dal modello, scrive l’intestazione e sceglie quali informazioni mostrare.
     function render(model) {
         const document = container.ownerDocument;
         const content = document.createDocumentFragment();
@@ -163,7 +166,7 @@ export function createDetailsView(container, { data, domains, onRelationChange }
         element(header, "h3", kind);
         element(header, "p", archive ? `Full archive · ${years}` : `Selected period · ${years}`, "details-muted");
 
-        if (relational.type === "all") {
+        if (relational.type === "all") {    // Tutte le squadre
             const { total, interTeam, otherEpisodes, teamCount, pairCount } = model.periodSummary;
             definitionList(content, [
                 ["Documented episodes", total], ["Inter-team episodes", interTeam],
@@ -177,7 +180,7 @@ export function createDetailsView(container, { data, domains, onRelationChange }
                 sortNote: "Sorted by episode count in descending order.",
                 onSelect: selectPair, entity: "Pair", count: "Episodes", emptyMessage: "No documented pairs in this period."
             });
-        } else if (relational.type === "team") {
+        } else if (relational.type === "team") {    // Una squadra
             const { total, interTeam, otherEpisodes, opponentCount } = model.summary;
             definitionList(content, [
                 ["Total involvement", total], ["Inter-team involvement (weighted degree)", interTeam],
@@ -187,7 +190,7 @@ export function createDetailsView(container, { data, domains, onRelationChange }
                 onSelect: selectPair, entity: "Opponent", count: "Episodes", emptyMessage: "No opponents documented in this period."
             });
         } else {
-            const { periodCount, archiveCount } = model.pairStatus;
+            const { periodCount, archiveCount } = model.pairStatus; // Una coppia
             definitionList(content, [
                 ["Episodes in period", periodCount], ["Episodes in archive", archiveCount]
             ], "details-metrics");

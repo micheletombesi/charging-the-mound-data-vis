@@ -57,9 +57,9 @@ async function initializeApp() {
     try {
         if (!globalThis.d3) throw new Error("D3.js could not be loaded.");
 
-        const dataset = await loadDataset();
-        const data = buildIndexes(dataset);
-        const store = createAnalysisStore(data);
+        const dataset = await loadDataset();    // caricamento dataset tramite d3
+        const data = buildIndexes(dataset); // costruzione indici
+        const store = createAnalysisStore(data);    // creazione store -> tiene traccia di ciò che utente ha selezionato
         const { domains } = store;
         const timeline = createTimelineView(document.querySelector("#timeline-container"), {
             data,
@@ -71,8 +71,8 @@ async function initializeApp() {
         });
         const network = createNetworkView(networkContainer, { data, domains, overview: store.overview, store });
 
-        store.subscribe(model => {
-            timeline.render(model);
+        store.subscribe(model => {  // quando lo store ha un modello aggiornato lo passa a tutte e tre le viste
+            timeline.render(model); // qui modello viene renderizzato per ciascuno
             details.render(model);
             network.render(model);
         });
